@@ -87,6 +87,8 @@ https://api.github.com/repos/<owner>/<repository>/releases/latest
 
 文件只保存仓库名、自动检查开关和忽略版本，不保存 GitHub 凭据或会话正文。损坏或无法解析的设置会返回错误，不会被静默覆盖。
 
+隔离测试可设置 `CSM_UPDATE_CONFIG_DIR` 指向专用目录，应用会直接在其中读写 `update-settings.json`。Windows 上仅修改子进程的 `APPDATA` 不足以隔离此文件：`dirs` 通过 `SHGetKnownFolderPath` 获取 Roaming 目录，实测不跟随该环境变量。未设置覆盖入口时仍使用上表的正常用户路径。
+
 ## 7. 网络与安全边界
 
 - 后端固定访问 GitHub 官方 API 和 `github.com` 发布页，不接受自定义 API 基址。
@@ -116,3 +118,5 @@ https://api.github.com/repos/<owner>/<repository>/releases/latest
 普通 Rust 测试覆盖仓库校验、语义化版本比较、忽略版本、草稿/预发布和外部地址拒绝、设置持久化及损坏文件保护。前端 mock 冒烟覆盖更新面板、版本横幅、纯文本渲染、忽略/重新查看、后台失败静默和发布页 IPC。
 
 这些测试不依赖真实 GitHub 仓库，因此不能单独证明某个未来仓库的 Release 配置正确。当前公开仓库 latest stable 为 `v0.1.1`，已提供 macOS DMG、Windows NSIS 和独立 EXE。2026-11-26 已在 Windows 和 macOS 安装版 0.1.0 中用内置仓库完成一次真实只读检查；当时 latest 为 `v0.1.0`，面板显示同版本。发布 `v0.1.1` 后，0.1.0 安装版再次检查会显示升级横幅，可用于验证更高版本提醒。该检查只读取公开 Release，不下载或安装任何附件。
+
+2026-12-01 又在当前 Windows 11 ARM64 Release 上完成 5 次真实公开网络检查：默认仓库 `v0.1.1` 同版本无横幅；`cli/cli` 当时最新稳定 `v2.106.0` 用于验证高版本横幅、忽略后后台不重复提示、手动重看和切回默认仓库清除忽略。五次检查时间戳均不同，发布页 URL 均属于所选仓库；0 次 `open_update_release` 调用，未下载附件或打开系统浏览器。更新设置通过 `CSM_UPDATE_CONFIG_DIR` 隔离，五张截图已逐张查看。该结果覆盖独立测试 EXE，不等于安装版已更新或验收。

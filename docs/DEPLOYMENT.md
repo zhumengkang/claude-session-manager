@@ -139,7 +139,7 @@ reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v ClaudeSessionM
    ```
 
 5. 在“系统设置 → 隐私与安全性 → 自动化”中移除不再需要的 Terminal 授权，在“辅助功能”中移除当前 App 条目。
-6. 收藏文件如有价值，先备份再决定是否处理。
+6. 收藏文件和 `session-batches.json` 如有价值，先备份再决定是否处理。
 
 **不要为了卸载本应用删除整个 `~/.claude` 或 `~/.codex`。** 它们包含 Claude Code / Codex 自己的配置、认证和会话，不是本应用专属数据。
 
@@ -157,7 +157,7 @@ reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v ClaudeSessionM
    HKCU\Software\Microsoft\Windows\CurrentVersion\Run\ClaudeSessionManager
    ```
 
-5. 收藏、导出和 CLI 数据按需单独备份；不要删除整个 `%USERPROFILE%\.claude` 或 `%USERPROFILE%\.codex`。
+5. 收藏、`session-batches.json`、导出和 CLI 数据按需单独备份；不要删除整个 `%USERPROFILE%\.claude` 或 `%USERPROFILE%\.codex`。
 6. WebView2、Windows Terminal、Node、Claude Code 和 Codex 是独立组件，不因卸载本管理器而一并移除。
 
 历史卸载验收只表示程序文件与卸载注册项按证据消失，不代表应该自动删除用户收藏、真实会话或其他 Provider 进程。
@@ -168,6 +168,7 @@ reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v ClaudeSessionM
 | --- | --- | --- |
 | Claude/Codex 主会话 | `~/.claude`、`~/.codex`；Windows 为 `%USERPROFILE%` 下对应目录 | **保留，不属于本应用专属数据** |
 | 收藏 | `<CLAUDE_CONFIG_DIR>/favorites.json`，默认 `~/.claude/favorites.json` | 有需要先备份 |
+| 批次记忆 | `<CLAUDE_CONFIG_DIR>/session-batches.json`，默认 `~/.claude/session-batches.json` | 只含会话引用，有需要先备份；可按需删除 |
 | macOS 缓存 | `~/Library/Caches/com.claude.sessionmanager/session-metadata-v1.json` | 可重建，可按需删除 |
 | Windows 缓存 | `%LOCALAPPDATA%\com.claude.sessionmanager\session-metadata-v1.json` | 可重建，可按需删除 |
 | macOS 更新设置 | `~/Library/Application Support/com.claude.sessionmanager/update-settings.json` | 只含公开仓库与提醒偏好，可按需删除 |

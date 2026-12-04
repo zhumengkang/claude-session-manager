@@ -724,10 +724,16 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .proj-header:hover { background: var(--raised); border-color: #edf1f5; }
 .proj-header.open { background: var(--accent-lo); border-color: rgba(6,111,209,.12); }
-.proj-arrow { width: 10px; color: var(--muted); font-size: 9px; }
+.proj-arrow {
+  display: grid; place-items: center; width: 18px; height: 24px; padding: 0;
+  border: 0; border-radius: 4px; background: transparent; color: var(--muted);
+  font-size: 9px; line-height: 1; cursor: pointer; flex-shrink: 0;
+}
+.proj-arrow:hover { color: var(--accent); background: var(--accent-lo); }
 .proj-icon { display: grid; place-items: center; color: #718096; }
 .proj-name { font-size: 12.5px; font-weight: 600; }
 .proj-meta, .proj-time { color: var(--muted); font-size: 10px; }
+.proj-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .proj-selall {
   display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
   border: 1px solid var(--border); border-radius: 6px; background: #fff;
@@ -748,6 +754,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .btn-outline-success { color: #087f5b; border-color: rgba(12,166,120,.32); background: #fff; }
 .btn-outline-success:hover { color: #087f5b; border-color: var(--green); background: var(--green-lo); }
 #btn-open-favs { width: 100%; min-height: 35px; font-weight: 600; }
+#batch-actions { display: grid; grid-template-columns: 1fr; gap: 6px; }
+#batch-actions.has-last { grid-template-columns: 1fr 1fr; }
+#batch-actions .btn { width: 100%; min-height: 30px; padding: 4px 6px; font-size: 10px; }
 #action-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 #action-btns .btn { width: 100%; }
 #utility-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
@@ -789,6 +798,168 @@ button { -webkit-tap-highlight-color: transparent; }
 #update-status { min-height: 34px; padding: 8px 10px; border-radius: 8px; background: var(--raised); color: var(--muted); font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
 #update-status.error { color: var(--danger); background: rgba(214,57,57,.06); }
 .update-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#batch-modal {
+  position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 16px;
+  background: rgba(15,23,42,.28);
+}
+#batch-modal[hidden] { display: none !important; }
+.batch-dialog {
+  width: min(680px, 100%); max-height: min(82vh, 760px); display: flex; flex-direction: column;
+  padding: 20px; border: 1px solid var(--border); border-radius: 14px;
+  background: #fff; box-shadow: 0 22px 70px rgba(15,23,42,.24);
+}
+.batch-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.batch-dialog-header h2 { margin: 0; color: var(--text); font-size: 18px; }
+.batch-dialog-header p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+#batch-close { width: 30px; height: 30px; flex: none; padding: 0; }
+.batch-dialog-body { min-height: 0; margin-top: 16px; overflow: auto; padding-right: 2px; }
+.batch-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.batch-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.batch-chip { padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--body); background: var(--raised); }
+.batch-chip.ok { color: var(--green); border-color: rgba(5,150,105,.28); background: var(--green-lo); }
+.batch-chip.warn { color: var(--warning); border-color: rgba(217,119,6,.3); background: rgba(217,119,6,.07); }
+.batch-chip.err { color: var(--danger); border-color: rgba(220,38,38,.28); background: rgba(220,38,38,.06); }
+.batch-warning, .batch-error { margin: 8px 0 12px; padding: 9px 11px; border: 1px solid rgba(217,119,6,.3); border-radius: 8px; color: #8a5208; background: rgba(217,119,6,.06); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.batch-error { color: var(--danger); border-color: rgba(220,38,38,.28); background: rgba(220,38,38,.05); }
+.batch-list { display: grid; gap: 6px; }
+.batch-row {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: 9px;
+  padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff;
+}
+.batch-row.result { grid-template-columns: minmax(0, 1fr) auto; }
+.batch-row input { margin: 3px 0 0; }
+.batch-row-main { min-width: 0; display: grid; gap: 2px; }
+.batch-row-title { color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-row-meta { color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-reason { color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.batch-row.invalid .batch-row-title { color: var(--danger); }
+.batch-status { align-self: center; padding: 2px 7px; border-radius: 999px; font-size: 10px; white-space: nowrap; background: var(--raised); color: var(--muted); }
+.batch-status.ready, .batch-status.opened { color: var(--green); background: var(--green-lo); }
+.batch-status.running, .batch-status.skipped { color: var(--warning); background: rgba(217,119,6,.08); }
+.batch-status.invalid, .batch-status.failed { color: var(--danger); background: rgba(220,38,38,.07); }
+.batch-section { margin-top: 14px; }
+.batch-section:first-child { margin-top: 0; }
+.batch-section h3 { margin: 0 0 7px; color: var(--body); font-size: 11px; font-weight: 700; }
+.batch-saved-list { display: grid; gap: 6px; }
+.batch-saved {
+  display: flex; align-items: center; gap: 9px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff;
+}
+.batch-saved-copy { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.batch-saved-name { color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-saved-meta { color: var(--muted); font-size: 10px; }
+.batch-saved-actions { display: flex; gap: 5px; flex: none; }
+.batch-saved-actions .btn { min-height: 28px; padding: 3px 8px; font-size: 10px; }
+.batch-empty { padding: 10px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.batch-save-form { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.batch-save-form label { display: block; margin-bottom: 6px; color: var(--body); font-size: 11px; font-weight: 600; }
+.batch-save-row { display: flex; gap: 7px; }
+.batch-save-row input { flex: 1; min-width: 0; min-height: 32px; padding: 5px 9px; font-size: 12px; }
+.batch-save-row .btn { flex: none; min-height: 32px; }
+.batch-save-hint { margin-top: 5px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.batch-note { margin-top: 10px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+
+/* Read-only Git panel */
+.proj-git {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  flex: none; min-height: 27px; padding: 3px 8px;
+  border: 1px solid var(--accent); border-radius: 7px;
+  background: var(--accent-lo); color: var(--accent);
+  font-size: 10px; font-weight: 700; letter-spacing: .01em;
+  line-height: 1.4; white-space: nowrap; cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.proj-git .icon { width: 13px; height: 13px; }
+.proj-git:hover { background: #fff; color: var(--accent-hi); }
+.proj-git:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#git-modal {
+  position: fixed; inset: 0; z-index: 121; display: grid; place-items: center; padding: 16px;
+  background: rgba(15,23,42,.28);
+}
+#git-modal[hidden] { display: none !important; }
+.git-dialog {
+  width: min(960px, 100%); max-height: min(86vh, 820px); display: flex; flex-direction: column;
+  padding: 20px; border: 1px solid var(--border); border-radius: 14px;
+  background: #fff; box-shadow: 0 22px 70px rgba(15,23,42,.24);
+}
+.git-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.git-dialog-header h2 { margin: 0; color: var(--text); font-size: 18px; }
+.git-dialog-header p { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+#git-close { width: 30px; height: 30px; flex: none; padding: 0; }
+.git-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.git-chip { padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--body); background: var(--raised); white-space: nowrap; }
+.git-chip.ok { color: var(--green); border-color: rgba(5,150,105,.28); background: var(--green-lo); }
+.git-chip.warn { color: var(--warning); border-color: rgba(217,119,6,.3); background: rgba(217,119,6,.07); }
+.git-chip.err { color: var(--danger); border-color: rgba(220,38,38,.28); background: rgba(220,38,38,.06); }
+.git-toolbar-spacer { flex: 1; min-width: 8px; }
+.git-remote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; margin-top: 7px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.git-remote code { color: var(--body); font-size: 10px; overflow-wrap: anywhere; }
+.git-remote-name { color: var(--body); font-weight: 600; }
+.git-remote-endpoint { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.git-remote-direction { padding: 1px 5px; border-radius: 999px; background: var(--raised); color: var(--muted); font-size: 9px; line-height: 1.5; }
+.git-remote-warning { color: var(--warning); }
+.git-remote .btn { min-height: 26px; padding: 2px 8px; font-size: 10px; }
+.git-remotes { display: grid; gap: 4px; width: 100%; max-height: 180px; margin-top: 7px; padding-right: 2px; overflow-y: auto; }
+.git-remotes .git-remote { margin-top: 0; }
+.git-branch-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+.git-branch-label select {
+  min-height: 30px; max-width: 260px; padding: 4px 8px; border: 1px solid var(--border);
+  border-radius: 7px; background: #fff; color: var(--body); font-size: 11px;
+}
+.git-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 12px; min-height: 0; flex: 1; margin-top: 12px; }
+.git-pane { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: #fff; overflow: hidden; }
+.git-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border-bottom: 1px solid var(--border); background: var(--raised); color: var(--body); font-size: 11px; font-weight: 600; }
+.git-pane-head span:last-child { color: var(--muted); font-size: 10px; font-weight: 500; }
+.git-pane-body { min-height: 0; overflow: auto; padding: 8px; }
+.git-commits { display: grid; gap: 5px; }
+.git-commit { width: 100%; display: grid; gap: 3px; padding: 8px 9px; border: 1px solid transparent; border-radius: 8px; background: #fff; text-align: left; cursor: pointer; }
+.git-commit:hover { background: var(--raised); }
+.git-commit.active { background: var(--accent-lo); border-color: rgba(91,78,240,.24); }
+.git-commit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.git-commit-top { display: flex; gap: 7px; align-items: baseline; min-width: 0; }
+.git-oid { flex: none; color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.git-commit-summary { min-width: 0; color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-commit-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--muted); font-size: 9px; }
+.git-ref { padding: 1px 5px; border-radius: 999px; background: var(--accent-lo); color: var(--accent); font-size: 9px; }
+.git-ref.tag { background: rgba(217,119,6,.08); color: var(--warning); }
+.git-ref.head { background: var(--green-lo); color: var(--green); }
+.git-loading, .git-empty, .git-error { padding: 18px 10px; color: var(--muted); font-size: 11px; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
+.git-error { color: var(--danger); }
+.git-error .btn, .git-empty .btn { margin-top: 8px; }
+.git-repo-choices { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.git-repo-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.git-repo-choice small { color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+.git-manual-repo { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--body); text-align: left; }
+.git-manual-repo label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 10px; }
+.git-manual-repo-row { display: flex; gap: 6px; }
+.git-manual-repo-row input { flex: 1; min-width: 0; min-height: 30px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); font: inherit; font-size: 11px; }
+.git-manual-repo-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.git-manual-repo-row .btn { flex: none; margin-top: 0; }
+.git-detail-head { padding: 2px 2px 10px; border-bottom: 1px solid var(--border); }
+.git-detail-head h3 { margin: 0; color: var(--text); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.git-detail-meta { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-top: 6px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.git-detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.git-detail-actions .btn { min-height: 27px; padding: 3px 8px; font-size: 10px; }
+.git-message { margin: 10px 0 0; padding: 9px 10px; border-radius: 8px; background: var(--raised); color: var(--body); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 190px; overflow: auto; }
+.git-files { margin-top: 12px; }
+.git-files-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: var(--body); font-size: 10px; font-weight: 700; }
+.git-files ul { list-style: none; display: grid; gap: 3px; }
+.git-file { display: flex; gap: 7px; align-items: baseline; padding: 4px 6px; border-radius: 6px; background: #fff; font-size: 10px; overflow-wrap: anywhere; }
+.git-file:hover { background: var(--raised); }
+.git-file-status { flex: none; min-width: 34px; font-weight: 700; }
+.git-file-status.added { color: var(--green); }
+.git-file-status.deleted { color: var(--danger); }
+.git-file-status.modified { color: var(--warning); }
+.git-file-status.renamed, .git-file-status.copied, .git-file-status.typechange { color: var(--accent); }
+.git-file-path { color: var(--body); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.git-more { margin-top: 7px; width: 100%; }
+.git-note { margin-top: 8px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+@media (max-width: 760px) {
+  .git-dialog { max-height: 92vh; }
+  .git-layout { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .git-pane { min-height: 180px; }
+}
+
 #status-bar { min-height: 17px; font-size: 10px; line-height: 1.6; }
 
 /* Detail header and stat cards */
@@ -816,6 +987,18 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 #chat-search-btn { border: 1px solid var(--border); background: #fff; color: var(--body); }
 #chat-search-btn:hover { color: var(--accent); border-color: rgba(6,111,209,.35); }
+#session-git-btn {
+  display: none; align-items: center; justify-content: center; gap: 5px;
+  min-height: 34px; padding: 6px 11px; border-radius: 8px;
+  border: 1px solid var(--accent); background: var(--accent-lo);
+  color: var(--accent); font-size: 11px; font-weight: 600;
+  white-space: nowrap; cursor: pointer;
+}
+#session-git-btn:hover { background: #fff; color: var(--accent-hi); }
+@media (max-width: 1080px) {
+  #session-git-btn { width: 34px; padding: 6px; }
+  #session-git-btn span { display: none; }
+}
 #open-btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; }
 #open-btn:hover { background: var(--accent-hi); opacity: 1; }
 #stats-bar {
@@ -991,6 +1174,7 @@ button { -webkit-tap-highlight-color: transparent; }
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-git-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8.5v7M18 8.5a6 6 0 0 1-6 6H6"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
@@ -1051,6 +1235,10 @@ button { -webkit-tap-highlight-color: transparent; }
       <button type="button" class="btn btn-outline-success" id="btn-open-favs" title="在一个新 Terminal 窗口中打开当前 Provider 的全部收藏，每个会话一个标签页；不会关闭或清理现有窗口" aria-label="批量打开当前 Provider 的收藏会话到一个 Terminal 窗口的多个标签页">
         <svg class="icon icon-sm" aria-hidden="true"><use href="#i-star"></use></svg>打开收藏（单窗多标签）
       </button>
+      <div id="batch-actions" role="group" aria-label="批次记忆与命名批次">
+        <button type="button" class="btn btn-outline-secondary" id="btn-last-batch" title="恢复上次打开过的批次" aria-label="恢复上次批次" hidden>↺ 上次批次</button>
+        <button type="button" class="btn btn-outline-secondary" id="btn-batch-manager" title="查看上次批次、保存或恢复命名批次" aria-label="打开批次管理">▤ 批次</button>
+      </div>
       <div id="action-btns">
         <button type="button" class="btn btn-primary primary" id="btn-open" aria-label="打开当前会话">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"></use></svg>打开会话
@@ -1061,7 +1249,7 @@ button { -webkit-tap-highlight-color: transparent; }
       </div>
       <div id="utility-actions" role="group" aria-label="列表工具">
         <button type="button" class="btn btn-outline-secondary" id="btn-fav" title="收藏或取消收藏当前会话" aria-label="收藏当前会话" aria-pressed="false">☆ 收藏</button>
-        <button type="button" class="btn btn-outline-secondary" id="btn-autostart" title="开机自启" aria-label="切换开机自动恢复收藏会话" aria-pressed="false">⏻ 自启</button>
+        <button type="button" class="btn btn-outline-secondary" id="btn-autostart" title="开机自启：登录后只启动管理器，不恢复 Terminal" aria-label="开启开机自启（只启动管理器，不恢复 Terminal）" aria-pressed="false">⏻ 自启</button>
         <button type="button" class="btn btn-outline-secondary" id="btn-update" title="检查 GitHub 新版本" aria-label="设置并检查 GitHub 新版本">⇧ 更新</button>
       </div>
       <div id="status-bar" role="status" aria-live="polite">加载中…</div>
@@ -1077,6 +1265,9 @@ button { -webkit-tap-highlight-color: transparent; }
       <div class="session-actions">
         <span class="tag" id="tag-count" style="display:none"></span>
         <span class="tag" id="tag-project" style="display:none"></span>
+        <button type="button" class="btn" id="session-git-btn" title="查看当前项目的 Git 提交记录" aria-label="查看当前项目的 Git 提交记录">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-git-branch"></use></svg><span>Git 提交</span>
+        </button>
         <button type="button" class="btn" id="chat-search-btn" title="会话内搜索 (⌘G)" aria-label="在当前会话消息中搜索">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search"></use></svg>搜索
         </button>
@@ -1132,6 +1323,7 @@ button { -webkit-tap-highlight-color: transparent; }
 <div id="ctx-menu" class="dropdown-menu" role="menu" aria-label="会话操作菜单">
   <button type="button" class="ctx-item dropdown-item" id="ctx-open" role="menuitem" aria-label="打开会话">↗ 打开会话</button>
   <button type="button" class="ctx-item dropdown-item" id="ctx-terminal" role="menuitem" aria-label="打开此会话">⊞ 打开此会话</button>
+  <button type="button" class="ctx-item dropdown-item" id="ctx-git" role="menuitem" aria-label="查看项目 Git 提交记录">⎇ Git 提交记录</button>
   <div class="ctx-sep" role="separator"></div>
   <button type="button" class="ctx-item dropdown-item" id="ctx-fav" role="menuitem" aria-label="收藏或取消收藏会话">★ 收藏 / 取消</button>
   <button type="button" class="ctx-item dropdown-item" id="ctx-export" role="menuitem" aria-label="导出为 Markdown">↓ 导出为 Markdown</button>
@@ -1181,6 +1373,44 @@ button { -webkit-tap-highlight-color: transparent; }
   </section>
 </div>
 
+<div id="batch-modal" hidden>
+  <section class="batch-dialog" role="dialog" aria-modal="true" aria-labelledby="batch-dialog-title" aria-describedby="batch-dialog-description">
+    <div class="batch-dialog-header">
+      <div>
+        <h2 id="batch-dialog-title">批次</h2>
+        <p id="batch-dialog-description"></p>
+      </div>
+      <button type="button" class="btn btn-outline-secondary" id="batch-close" aria-label="关闭批次面板">×</button>
+    </div>
+    <div id="batch-modal-body" class="batch-dialog-body"></div>
+    <div id="batch-modal-actions" class="batch-dialog-actions"></div>
+  </section>
+</div>
+
+
+<div id="git-modal" hidden>
+  <section class="git-dialog" role="dialog" aria-modal="true" aria-labelledby="git-dialog-title" aria-describedby="git-dialog-description">
+    <div class="git-dialog-header">
+      <div>
+        <h2 id="git-dialog-title">Git 提交记录</h2>
+        <p id="git-dialog-description">只读读取本地仓库，不执行 fetch、checkout、commit 或 push。</p>
+      </div>
+      <button type="button" class="btn btn-outline-secondary" id="git-close" aria-label="关闭 Git 面板">×</button>
+    </div>
+    <div id="git-toolbar" class="git-toolbar"></div>
+    <div class="git-layout">
+      <section class="git-pane" aria-label="提交列表">
+        <div class="git-pane-head"><span id="git-commits-title">提交</span><span id="git-commits-state"></span></div>
+        <div id="git-commit-list" class="git-pane-body"></div>
+      </section>
+      <section class="git-pane" aria-label="提交详情">
+        <div class="git-pane-head"><span>详情</span><span id="git-detail-state"></span></div>
+        <div id="git-detail" class="git-pane-body"></div>
+      </section>
+    </div>
+  </section>
+</div>
+
 <div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script>
@@ -1208,6 +1438,7 @@ let sortOrder      = 'time'; // 'time' | 'name'
 let activeSession  = null;
 let selectedIds    = new Set();
 let ctxTarget      = null;
+let ctxTrigger     = null;
 // chat pagination — each page is oldest-first; older pages are prepended
 let chatMsgs       = [];     // all msgs loaded so far (oldest first)
 let chatOffset     = 0;      // number of newer messages for the backend to skip next
@@ -1219,6 +1450,13 @@ let chatSnapshotLen = null;   // fixed source length shared by all pages of this
 let chatSnapshotToken = null; // rejects replacement while allowing append-only pagination
 let chatLoadingMore= false;
 let activationToken= 0;      // race guard for message loads and provider switches
+let sessionBatchStore = { last_batch: null, named_batches: [] };
+let batchModalMode = '';
+let batchModalReturnFocus = null;
+let batchModalCandidates = [];
+let batchModalPreview = null;
+let batchModalSelected = new Set();
+let batchRestoreGeneration = 0;
 
 // ── Helpers ───────────────────────────────────────────────────────
 function esc(s) {
@@ -1440,7 +1678,14 @@ function captureSessionListFocus(listEl) {
   const row = active.closest('.session-item');
   if (row) return { kind: 'session', key: row.dataset.key };
   const project = active.closest('.proj-header');
-  if (project) return { kind: 'project', path: project.dataset.path };
+  if (project) {
+    // The header is a non-focusable div; focus lives on one of its buttons.
+    // Record which control had focus so the re-render restores the same one.
+    const control = active.closest('.proj-git') ? 'proj-git'
+      : active.closest('.proj-selall') ? 'proj-selall'
+      : 'proj-arrow';
+    return { kind: 'project', path: project.dataset.path, control };
+  }
   return null;
 }
 function restoreSessionListFocus(listEl, snapshot) {
@@ -1450,8 +1695,12 @@ function restoreSessionListFocus(listEl, snapshot) {
     target = [...listEl.querySelectorAll('.session-item')]
       .find(el => el.dataset.key === snapshot.key);
   } else if (snapshot.kind === 'project') {
-    target = [...listEl.querySelectorAll('.proj-header')]
+    const header = [...listEl.querySelectorAll('.proj-header')]
       .find(el => el.dataset.path === snapshot.path);
+    // Focus the same header button that had focus (arrow by default). The header
+    // div itself is not focusable, so focusing it would drop focus to body.
+    target = header?.querySelector('.' + (snapshot.control || 'proj-arrow'))
+      || header?.querySelector('.proj-arrow');
   }
   target?.focus({ preventScroll: true });
 }
@@ -1540,14 +1789,15 @@ function renderProjectTree() {
       (s.updated_at_ts || 0) > (latest?.updated_at_ts || 0) ? s : latest, null)?.updated_at || '';
     const selCount = sessions.filter(s => selectedIds.has(sessionKey(s))).length;
 
-    html += `<div class="proj-header ${isExpanded?'open':''}" data-path="${esc(path)}" role="button" tabindex="0" aria-expanded="${isExpanded}" aria-label="${isExpanded ? '收起' : '展开'}项目 ${esc(folderName)}">
-      <span class="proj-arrow" aria-hidden="true">${isExpanded ? '▼' : '▶'}</span>
+    html += `<div class="proj-header ${isExpanded?'open':''}" data-path="${esc(path)}">
+      <button type="button" class="proj-arrow" aria-expanded="${isExpanded}" aria-label="${isExpanded ? '收起' : '展开'}项目 ${esc(folderName)}">${isExpanded ? '▼' : '▶'}</button>
       <span class="proj-icon" aria-hidden="true"><svg class="icon icon-sm"><use href="#i-folder"></use></svg></span>
       <div class="proj-info">
         <div class="proj-name" title="${esc(path)}">${esc(folderName)}</div>
         <div class="proj-meta">${parentPath ? esc(parentPath)+' · ' : ''}${sessions.length} 条${favCount?` · ★${favCount}`:''}${selCount?` · 选${selCount}`:''}</div>
       </div>
       <span class="proj-time">${esc(recent)}</span>
+      <button type="button" class="proj-git" data-path="${esc(path)}" title="查看项目 ${esc(folderName)} 的 Git 提交记录" aria-label="查看项目 ${esc(folderName)} 的 Git 提交记录"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-git-branch"></use></svg><span>Git 提交</span></button>
       <button type="button" class="proj-selall" data-path="${esc(path)}" title="全选此目录" aria-label="全选项目 ${esc(folderName)} 中的会话">⊠</button>
     </div>`;
 
@@ -1588,13 +1838,22 @@ function renderProjectTree() {
       renderProjectTree();
     };
     el.addEventListener('click', e => {
-      if (e.target.classList.contains('proj-selall')) return;
+      if (e.target.closest('.proj-git')) return;
+      if (e.target.closest('.proj-selall')) return;
+      if (e.target.closest('.proj-arrow')) return;
       toggle();
     });
-    el.addEventListener('keydown', e => {
-      if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
-      e.preventDefault();
+    el.querySelector('.proj-arrow').addEventListener('click', e => {
+      e.stopPropagation();
       toggle();
+    });
+  });
+
+  // Bind the lazy Git entry point. No repository is opened until this click.
+  listEl.querySelectorAll('.proj-git').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      openGitPanel(btn.dataset.path, btn);
     });
   });
 
@@ -1817,6 +2076,15 @@ function updateActiveSessionUI(s) {
   if (proj) { pjTag.textContent = proj; pjTag.title = s.project_path||''; pjTag.style.display = ''; }
   else pjTag.style.display = 'none';
   document.getElementById('chat-search-btn').style.display = 'inline-flex';
+  const sessionGit = document.getElementById('session-git-btn');
+  if (s.project_path) {
+    sessionGit.style.display = 'inline-flex';
+    const gitLabel = `查看项目 ${proj || '当前项目'} 的 Git 提交记录`;
+    sessionGit.title = gitLabel;
+    sessionGit.setAttribute('aria-label', gitLabel);
+  } else {
+    sessionGit.style.display = 'none';
+  }
 
   document.getElementById('stats-bar').style.display = 'grid';
   document.getElementById('stat-msgs').textContent = hasCount ? count : '—';
@@ -1838,6 +2106,7 @@ function clearActiveSessionUI() {
   document.getElementById('tag-count').style.display = 'none';
   document.getElementById('tag-project').style.display = 'none';
   document.getElementById('chat-search-btn').style.display = 'none';
+  document.getElementById('session-git-btn').style.display = 'none';
   document.getElementById('stats-bar').style.display = 'none';
   syncFavoriteButton(false);
   const chatArea = document.getElementById('chat-area');
@@ -1965,6 +2234,7 @@ function renderChat(preserveScroll) {
       const session = activeSession;
       const sessionProvider = providerOf(session);
       const token = activationToken;
+      const hadFocus = document.activeElement === btn;
       chatLoadingMore = true;
       btn.disabled = true;
       btn.textContent = '加载中…';
@@ -1999,7 +2269,15 @@ function renderChat(preserveScroll) {
           btn.textContent = '↑ 加载更早的消息';
         }
       } finally {
-        if (token === activationToken) chatLoadingMore = false;
+        if (token === activationToken) {
+          chatLoadingMore = false;
+          // Disabling the focused button strands keyboard focus on <body>; put it back
+          // on the load-more button if it still exists and the view did not change.
+          if (hadFocus && document.activeElement === document.body) {
+            const freshBtn = document.getElementById('load-more-btn');
+            if (freshBtn && !freshBtn.disabled) freshBtn.focus({ preventScroll: true });
+          }
+        }
       }
     });
   }
@@ -2041,6 +2319,7 @@ async function doToggleFav(s) {
 // ── Context menu ───────────────────────────────────────────────────
 function showCtxMenu(e, s) {
   ctxTarget = s;
+  ctxTrigger = e.currentTarget || null;
   const menu = document.getElementById('ctx-menu');
   document.getElementById('ctx-fav').textContent = s.favorited ? '☆ 取消收藏' : '★ 收藏';
   menu.style.display = 'block';
@@ -2076,6 +2355,16 @@ document.getElementById('ctx-menu').addEventListener('keydown', e => {
 
 document.getElementById('ctx-open').addEventListener('click',  async () => { hideCtxMenu(); if (ctxTarget) await doOpen(ctxTarget); });
 document.getElementById('ctx-terminal').addEventListener('click',  async () => { hideCtxMenu(); if (ctxTarget) await doOpen(ctxTarget); });
+document.getElementById('ctx-git').addEventListener('click', () => {
+  const target = ctxTarget;
+  const trigger = ctxTrigger;
+  hideCtxMenu();
+  if (!target || !target.project_path) {
+    toast('该会话没有可用的项目路径', 'err');
+    return;
+  }
+  openGitPanel(target.project_path, trigger);
+});
 document.getElementById('ctx-fav').addEventListener('click',   async () => { hideCtxMenu(); if (ctxTarget) await doToggleFav(ctxTarget); });
 document.getElementById('ctx-export').addEventListener('click', async () => {
   hideCtxMenu();
@@ -2283,18 +2572,63 @@ function syncTerminalButtons() {
   document.getElementById('btn-open-favs').disabled = terminalOpening;
   syncOpenButtons();
 }
-async function runTerminalBatch(sessions) {
+function isMissingBatchPreview(error) {
+  const text = String(error).toLowerCase();
+  return text.includes('unexpected mock command: preview_terminal_batch') ||
+    (text.includes('preview_terminal_batch') &&
+      (text.includes('unknown command') || text.includes('unsupported command') || text.includes('not found')));
+}
+async function runTerminalBatch(sessions, options = {}) {
   const candidates = sessions.filter(s => !openingSessionKeys.has(sessionKey(s)));
   if (!candidates.length) {
     toast('所选会话已在打开流程中，未重复启动', 'ok');
     return;
   }
+  if (options.skipPreview) {
+    await performTerminalBatch(candidates);
+    return;
+  }
+
+  // Reserve every candidate before the first await. A single-open action that
+  // arrives during preflight must not dispatch a second launch for the same file.
+  const keys = candidates.map(sessionKey);
+  keys.forEach(key => openingSessionKeys.add(key));
+  syncTerminalButtons();
+  let preview = null;
+  try {
+    preview = await invoke('preview_terminal_batch', { sessions: candidates });
+  } catch (error) {
+    if (!isMissingBatchPreview(error)) {
+      toast('批量预检失败，未启动 Terminal: ' + String(error), 'err');
+      return;
+    }
+    // Compatibility is limited to an explicit unsupported-command response.
+    // Transport, task and validation failures must never bypass safety review.
+  } finally {
+    keys.forEach(key => openingSessionKeys.delete(key));
+    syncTerminalButtons();
+  }
+
+  const invalid = Number(preview?.invalid) || 0;
+  const hasAliases = hasBatchLaunchAliases(candidates);
+  if (preview && (invalid > 0 || preview.platform_warning || hasAliases)) {
+    openBatchPreflight(candidates, preview);
+    return;
+  }
+  await performTerminalBatch(candidates);
+}
+
+async function performTerminalBatch(candidates) {
   const keys = candidates.map(sessionKey);
   keys.forEach(key => openingSessionKeys.add(key));
   syncTerminalButtons();
   try {
     const result = await invoke('open_sessions_terminal', { sessions: candidates });
-    if (result.opened === 0) {
+    const opened = Number(result?.opened) || 0;
+    const lastSaved = opened > 0 ? await rememberLastBatch(candidates) : false;
+    if (Array.isArray(result?.items) && result.items.length) {
+      showBatchResult(result, candidates, lastSaved);
+    } else if (result.opened === 0) {
       toast(`${result.already_running} 个会话均已在运行，保留原标签页，未重复启动`, 'ok');
     } else if (result.already_running > 0) {
       toast(`已在新窗口打开 ${result.opened} 个标签页；${result.already_running} 个运行中的会话保留在原处`, 'ok');
@@ -2302,20 +2636,20 @@ async function runTerminalBatch(sessions) {
       toast(`已在一个新 Terminal 窗口中打开 ${result.opened} 个顶部标签页`, 'ok');
     }
   } catch(e) {
-    toast('批量打开失败（不会自动关闭任何窗口）: ' + String(e), 'err');
+    showBatchFailure(String(e), candidates);
   } finally {
     keys.forEach(key => openingSessionKeys.delete(key));
     syncTerminalButtons();
   }
 }
 
-async function doTerminal(sessions) {
+async function doTerminal(sessions, options = {}) {
   if (terminalOpening) { toast('正在打开 Terminal 标签页，请稍候', 'err'); return; }
   if (!sessions.length) { toast('没有可打开的会话', 'err'); return; }
   terminalOpening = true;
   syncTerminalButtons();
   try {
-    await runTerminalBatch(sessions);
+    await runTerminalBatch(sessions, options);
   } finally {
     terminalOpening = false;
     syncTerminalButtons();
@@ -2349,6 +2683,470 @@ async function openAllFavorites() {
   }
 }
 
+// ── Session batch memory and batch dialog ──────────────────────────
+function batchTimeLabel(ts) {
+  const value = typeof ts === 'number' ? ts : typeof ts === 'string' && ts.trim() ? Number(ts) : NaN;
+  if (!Number.isFinite(value)) return '';
+  const date = new Date(value * 1000);
+  if (!Number.isFinite(date.getTime())) return '';
+  return `${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function normalizeBatchStore(store) {
+  return {
+    last_batch: store && store.last_batch ? store.last_batch : null,
+    named_batches: Array.isArray(store?.named_batches) ? store.named_batches : []
+  };
+}
+
+function renderBatchRecall() {
+  const wrap = document.getElementById('batch-actions');
+  const lastBtn = document.getElementById('btn-last-batch');
+  if (!wrap || !lastBtn) return;
+  const last = sessionBatchStore.last_batch;
+  if (last && Array.isArray(last.sessions) && last.sessions.length) {
+    const provider = providerOf(last.sessions[0]);
+    const time = batchTimeLabel(last.saved_at_ts);
+    lastBtn.hidden = false;
+    lastBtn.textContent = `↺ 上次 ${last.sessions.length} 个`;
+    lastBtn.title = `恢复上次批次：${providerLabel(provider)} · ${last.sessions.length} 个${time ? ' · ' + time : ''}`;
+    lastBtn.setAttribute('aria-label', lastBtn.title);
+    wrap.classList.add('has-last');
+  } else {
+    lastBtn.hidden = true;
+    wrap.classList.remove('has-last');
+  }
+}
+
+async function refreshBatchStore({ quiet = true } = {}) {
+  try {
+    sessionBatchStore = normalizeBatchStore(await invoke('get_session_batches'));
+    renderBatchRecall();
+    return true;
+  } catch (error) {
+    if (!quiet) toast('读取批次失败: ' + String(error), 'err');
+    return false;
+  }
+}
+
+async function rememberLastBatch(sessions) {
+  try {
+    sessionBatchStore = normalizeBatchStore(await invoke('record_session_batch', { sessions }));
+    renderBatchRecall();
+    return true;
+  } catch (_) {
+    // Batch history is a convenience. A metadata write failure must not turn a
+    // successfully verified Terminal launch into a failed open in the UI.
+    return false;
+  }
+}
+
+async function saveNamedBatch(name, sessions) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) { toast('请先填写批次名称', 'err'); return false; }
+  if (!sessions.length) { toast('请先选择要保存的会话', 'err'); return false; }
+  try {
+    sessionBatchStore = normalizeBatchStore(await invoke('save_named_session_batch', {
+      name: trimmed,
+      sessions
+    }));
+    renderBatchRecall();
+    toast(`已保存批次「${trimmed}」`, 'ok');
+    return true;
+  } catch (error) {
+    toast('保存批次失败: ' + String(error), 'err');
+    return false;
+  }
+}
+
+async function deleteNamedBatch(id, name) {
+  try {
+    sessionBatchStore = normalizeBatchStore(await invoke('delete_named_session_batch', { id }));
+    renderBatchRecall();
+    toast(`已删除批次「${name}」；会话文件没有改动`, 'ok');
+    return true;
+  } catch (error) {
+    toast('删除批次失败: ' + String(error), 'err');
+    return false;
+  }
+}
+
+function currentBatchSelection() {
+  const selected = allSessions.filter(s => selectedIds.has(sessionKey(s)));
+  if (selected.length) return selected;
+  return activeSession ? [activeSession] : [];
+}
+
+function savedBatchMeta(batch) {
+  const sessions = Array.isArray(batch?.sessions) ? batch.sessions : [];
+  const provider = sessions.length ? providerLabel(providerOf(sessions[0])) : '';
+  const time = batchTimeLabel(batch?.saved_at_ts);
+  return [provider, `${sessions.length} 个`, time].filter(Boolean).join(' · ');
+}
+
+async function resolveSavedBatchSessions(batch) {
+  const saved = Array.isArray(batch?.sessions) ? batch.sessions : [];
+  if (!saved.length) return [];
+  const providers = [...new Set(saved.map(s => providerOf(s)))];
+  if (providers.length !== 1) {
+    toast('这个批次包含多个 Provider，未自动混合打开', 'err');
+    return [];
+  }
+  const provider = providers[0];
+  if (provider !== currentProvider) await switchProvider(provider);
+  const exact = new Map(allSessions.map(s => [sessionKey(s), s]));
+  return saved.map(item => {
+    const normalized = normalizeSession(item, provider);
+    // UUIDs are not globally unique across transcript files. If the exact file
+    // is no longer listed, retain its saved identity so preflight can report it
+    // unavailable instead of silently opening a different conversation.
+    return exact.get(sessionKey(normalized)) || normalized;
+  });
+}
+
+async function restoreSavedBatch(batch) {
+  if (!batch) return;
+  const generation = ++batchRestoreGeneration;
+  const sessions = await resolveSavedBatchSessions(batch);
+  if (generation !== batchRestoreGeneration) return;
+  if (!sessions.length) { toast('没有可恢复的会话', 'err'); return; }
+  closeBatchModal();
+  await doTerminal(sessions);
+}
+
+function openBatchModal(mode, { title, description, body, actions }) {
+  if (gitUI.open) closeGitPanel();
+  batchRestoreGeneration += 1;
+  batchModalMode = mode;
+  const modal = document.getElementById('batch-modal');
+  // Capture the opener only on a fresh open. A re-render while the modal is
+  // already visible (e.g. manager delete/save) must keep the original opener:
+  // document.activeElement is now a button inside the modal that the innerHTML
+  // replacement below detaches, leaving close with no connected focus target.
+  if (modal.hidden) batchModalReturnFocus = document.activeElement;
+  document.getElementById('batch-dialog-title').textContent = title;
+  document.getElementById('batch-dialog-description').textContent = description || '';
+  document.getElementById('batch-modal-body').innerHTML = body || '';
+  document.getElementById('batch-modal-actions').innerHTML = actions || '';
+  modal.hidden = false;
+  const focusTarget = document.querySelector('#batch-modal-actions .btn-primary') ||
+    document.querySelector('#batch-modal-body input:not(:disabled)') ||
+    document.getElementById('batch-close');
+  focusTarget?.focus();
+}
+
+function closeBatchModal() {
+  batchRestoreGeneration += 1;
+  const modal = document.getElementById('batch-modal');
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  batchModalMode = '';
+  batchModalCandidates = [];
+  batchModalSelected = new Set();
+  batchModalPreview = null;
+  if (batchModalReturnFocus?.isConnected) batchModalReturnFocus.focus();
+  batchModalReturnFocus = null;
+}
+
+function batchItemKey(item) {
+  return JSON.stringify([
+    item?.provider === 'codex' ? 'codex' : 'claude',
+    String(item?.session_id || ''),
+    String(item?.file_path || '')
+  ]);
+}
+function batchLaunchKey(item) {
+  return JSON.stringify([
+    item?.provider === 'codex' ? 'codex' : 'claude',
+    String(item?.session_id || '').toLowerCase()
+  ]);
+}
+function hasBatchLaunchAliases(sessions) {
+  const seen = new Set();
+  return sessions.some(session => {
+    const key = batchLaunchKey(session);
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+}
+
+function batchStatusLabel(status) {
+  return ({
+    ready: '可打开',
+    running: '已运行，跳过',
+    invalid: '不可用',
+    opened: '已打开',
+    skipped: '已运行，跳过',
+    duplicate: '重复，未启动',
+    failed: '未确认'
+  })[status] || status || '未知';
+}
+
+function batchStatusClass(status) {
+  return ['ready', 'running', 'invalid', 'opened', 'skipped', 'duplicate', 'failed'].includes(status)
+    ? status : '';
+}
+
+function batchRowsHtml(items, { checkboxes = false, showFilePaths = false } = {}) {
+  return items.map(item => {
+    const key = batchItemKey(item);
+    const checked = checkboxes && batchModalSelected.has(key);
+    const disabled = item.status === 'invalid';
+    const prefix = checkboxes
+      ? `<input type="checkbox" class="batch-check" data-key="${esc(key)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} aria-label="选择会话 ${esc(item.title || '(无标题)')}">`
+      : '';
+    return `<div class="batch-row ${esc(batchStatusClass(item.status))}${checkboxes ? '' : ' result'}">
+      ${prefix}
+      <div class="batch-row-main">
+        <div class="batch-row-title">${esc(item.title || '(无标题)')}</div>
+        <div class="batch-row-meta">${esc(providerLabel(item.provider))} · ${esc(shortPath(item.project_path || ''))}</div>
+        ${showFilePaths ? `<div class="batch-reason">文件：${esc(shortPath(item.file_path || ''))}</div>` : ''}
+        ${item.reason ? `<div class="batch-reason">${esc(item.reason)}</div>` : ''}
+      </div>
+      <span class="batch-status ${esc(batchStatusClass(item.status))}">${esc(batchStatusLabel(item.status))}</span>
+    </div>`;
+  }).join('');
+}
+
+function updatePreflightConfirm() {
+  const button = document.getElementById('batch-confirm');
+  if (!button) return;
+  const count = batchModalCandidates.filter(s => batchModalSelected.has(sessionKey(s))).length;
+  button.textContent = `打开 ${count} 个`;
+  button.disabled = count === 0;
+}
+
+function openBatchPreflight(candidates, preview) {
+  const items = Array.isArray(preview?.items) ? preview.items : [];
+  const selectableKeys = new Set(items
+    .filter(item => item.status !== 'invalid')
+    .map(batchItemKey));
+  batchModalCandidates = candidates.filter(s => selectableKeys.has(sessionKey(s)));
+  batchModalPreview = preview;
+  const seenLaunchKeys = new Set();
+  batchModalSelected = new Set(items.filter(item => {
+    if (!selectableKeys.has(batchItemKey(item))) return false;
+    const launchKey = batchLaunchKey(item);
+    if (seenLaunchKeys.has(launchKey)) return false;
+    seenLaunchKeys.add(launchKey);
+    return true;
+  }).map(batchItemKey));
+  const hasAliases = hasBatchLaunchAliases(candidates);
+  const warning = preview?.platform_warning
+    ? `<div class="batch-warning">${esc(preview.platform_warning)}</div>`
+    : '';
+  const aliasNote = hasAliases
+    ? '<div class="batch-warning">检测到同一 UUID 对应多个文件。默认只选中第一个可用文件；可改选另一项，选中一项会自动取消同 UUID 的其他项。</div>'
+    : '';
+  const body = `
+    <div class="batch-summary">
+      <span class="batch-chip ok">可打开 ${Number(preview?.ready) || 0}</span>
+      <span class="batch-chip warn">已运行 ${Number(preview?.already_running) || 0}</span>
+      <span class="batch-chip ${Number(preview?.invalid) ? 'err' : ''}">需处理 ${Number(preview?.invalid) || 0}</span>
+    </div>
+    ${warning}
+    ${aliasNote}
+    <div class="batch-list">${batchRowsHtml(items, { checkboxes: true, showFilePaths: hasAliases })}</div>`;
+  openBatchModal('preflight', {
+    title: '批量打开预检',
+    description: '以下会话会在一个新 Terminal 窗口中打开。不可用项默认不选中；已运行项会保留原标签页并跳过。',
+    body,
+    actions: `
+      <button type="button" class="btn btn-outline-secondary" id="batch-cancel">取消</button>
+      <button type="button" class="btn btn-primary" id="batch-confirm">打开 ${batchModalSelected.size} 个</button>`
+  });
+  const candidateByKey = new Map(batchModalCandidates.map(session => [sessionKey(session), session]));
+  const checkboxes = [...document.querySelectorAll('#batch-modal .batch-check')];
+  checkboxes.forEach(input => {
+    input.addEventListener('change', () => {
+      const selectedKey = input.dataset.key;
+      const candidate = candidateByKey.get(selectedKey);
+      if (input.checked && candidate) {
+        const launchKey = batchLaunchKey(candidate);
+        batchModalCandidates.forEach(other => {
+          if (sessionKey(other) !== selectedKey && batchLaunchKey(other) === launchKey) {
+            batchModalSelected.delete(sessionKey(other));
+          }
+        });
+        batchModalSelected.add(selectedKey);
+      } else {
+        batchModalSelected.delete(selectedKey);
+      }
+      checkboxes.forEach(other => { other.checked = batchModalSelected.has(other.dataset.key); });
+      updatePreflightConfirm();
+    });
+  });
+  document.getElementById('batch-cancel').addEventListener('click', closeBatchModal);
+  document.getElementById('batch-confirm').addEventListener('click', () => {
+    const selected = batchModalCandidates.filter(s => batchModalSelected.has(sessionKey(s)));
+    if (!selected.length) { toast('没有选中可打开的会话', 'err'); return; }
+    closeBatchModal();
+    doTerminal(selected, { skipPreview: true });
+  });
+  updatePreflightConfirm();
+}
+
+function showBatchResult(result, sessions, lastSaved) {
+  const items = Array.isArray(result?.items) ? result.items : [];
+  if (!items.length) return;
+  const opened = Number(result.opened) || 0;
+  const skipped = Number(result.already_running) || 0;
+  const duplicates = Number(result.duplicates) || items.filter(item => item.status === 'duplicate').length;
+  const extras = `${skipped ? `；另有 ${skipped} 个已运行会话被跳过` : ''}${duplicates ? `；${duplicates} 个同 UUID 的重复文件未启动` : ''}`;
+  const description = opened > 0
+    ? `已在一个新 Terminal 窗口中打开 ${opened} 个标签页${extras}。`
+    : `没有新建 Terminal 窗口；${skipped} 个会话已经在运行，原标签页保留${duplicates ? `；${duplicates} 个同 UUID 的重复文件未启动` : ''}。`;
+  const body = `
+    <div class="batch-summary">
+      <span class="batch-chip ok">已打开 ${opened}</span>
+      <span class="batch-chip warn">已运行跳过 ${skipped}</span>
+      ${duplicates ? `<span class="batch-chip warn">重复未启动 ${duplicates}</span>` : ''}
+    </div>
+    <div class="batch-list">${batchRowsHtml(items)}</div>
+    ${lastSaved ? '<div class="batch-note">已自动更新“上次批次”，可在侧栏点“上次批次”或“批次”恢复。</div>' : ''}
+    <div class="batch-save-form">
+      <label for="batch-result-name">保存为命名批次（可选）</label>
+      <div class="batch-save-row">
+        <input id="batch-result-name" class="form-control" type="text" maxlength="80" placeholder="例如：前端联调" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn btn-outline-secondary" id="batch-result-save">保存这批</button>
+      </div>
+      <div class="batch-save-hint">当前批次 ${sessions.length} 个会话；只保存会话引用，不改动会话文件。</div>
+    </div>`;
+  openBatchModal('result', {
+    title: '批次结果',
+    description,
+    body,
+    actions: `
+      <button type="button" class="btn btn-outline-secondary" id="batch-result-manager">批次管理</button>
+      <button type="button" class="btn btn-primary" id="batch-result-close">关闭</button>`
+  });
+  document.getElementById('batch-result-close').addEventListener('click', closeBatchModal);
+  document.getElementById('batch-result-manager').addEventListener('click', () => {
+    closeBatchModal();
+    openBatchManager();
+  });
+  document.getElementById('batch-result-save').addEventListener('click', async () => {
+    const input = document.getElementById('batch-result-name');
+    const name = input.value;
+    if (await saveNamedBatch(name, sessions)) {
+      // The result body may have been replaced (e.g. Batch Manager opened) while
+      // the save was in flight; only clear the input if it is still connected.
+      if (input.isConnected) input.value = '';
+    }
+  });
+}
+
+function showBatchFailure(error, sessions) {
+  const rows = sessions.map(session => `<div class="batch-row result">
+    <div class="batch-row-main">
+      <div class="batch-row-title">${esc(session.title || '(无标题)')}</div>
+      <div class="batch-row-meta">${esc(providerLabel(providerOf(session)))} · ${esc(shortPath(session.project_path || ''))}</div>
+    </div>
+    <span class="batch-status failed">未确认</span>
+  </div>`).join('');
+  openBatchModal('failure', {
+    title: '批次未确认',
+    description: '批量打开没有完成；已创建的内容不会自动关闭或清理。',
+    body: `<div class="batch-error">${esc(error)}</div><div class="batch-list">${rows}</div>`,
+    actions: `
+      <button type="button" class="btn btn-outline-secondary" id="batch-failure-close">关闭</button>
+      <button type="button" class="btn btn-primary" id="batch-failure-retry">重新预检</button>`
+  });
+  document.getElementById('batch-failure-close').addEventListener('click', closeBatchModal);
+  document.getElementById('batch-failure-retry').addEventListener('click', () => {
+    closeBatchModal();
+    doTerminal(sessions);
+  });
+}
+
+function renderBatchManager() {
+  const last = sessionBatchStore.last_batch;
+  const named = sessionBatchStore.named_batches;
+  const current = currentBatchSelection();
+  const lastHtml = last
+    ? `<div class="batch-saved">
+        <div class="batch-saved-copy">
+          <div class="batch-saved-name">上次批次</div>
+          <div class="batch-saved-meta">${esc(savedBatchMeta(last))}</div>
+        </div>
+        <div class="batch-saved-actions"><button type="button" class="btn btn-outline-success" data-batch-restore="last">恢复</button></div>
+      </div>`
+    : '<div class="batch-empty">还没有上次批次。打开过一次批量会话后会自动记录。</div>';
+  const namedHtml = named.length
+    ? named.map(batch => `<div class="batch-saved">
+        <div class="batch-saved-copy">
+          <div class="batch-saved-name">${esc(batch.name || '未命名批次')}</div>
+          <div class="batch-saved-meta">${esc(savedBatchMeta(batch))}</div>
+        </div>
+        <div class="batch-saved-actions">
+          <button type="button" class="btn btn-outline-success" data-batch-restore="${esc(batch.id)}">恢复</button>
+          <button type="button" class="btn btn-outline-secondary" data-batch-delete="${esc(batch.id)}">删除</button>
+        </div>
+      </div>`).join('')
+    : '<div class="batch-empty">还没有命名批次。勾选几条会话，在下面保存成一组。</div>';
+  const selectionHint = current.length
+    ? `当前选择 ${current.length} 个会话（${providerLabel(currentProvider)}）。`
+    : '先在列表里勾选会话，或打开一个会话详情；单会话也可以保存为批次。';
+  const body = `
+    <div class="batch-section">
+      <h3>上次批次</h3>
+      <div class="batch-saved-list">${lastHtml}</div>
+    </div>
+    <div class="batch-section">
+      <h3>命名批次</h3>
+      <div class="batch-saved-list">${namedHtml}</div>
+    </div>
+    <div class="batch-save-form">
+      <label for="batch-manager-name">保存当前选择为命名批次</label>
+      <div class="batch-save-row">
+        <input id="batch-manager-name" class="form-control" type="text" maxlength="80" placeholder="例如：前端联调" autocomplete="off" spellcheck="false" ${current.length ? '' : 'disabled'}>
+        <button type="button" class="btn btn-primary" id="batch-manager-save" ${current.length ? '' : 'disabled'}>保存</button>
+      </div>
+      <div class="batch-save-hint">${esc(selectionHint)} 只保存会话引用，不改动会话文件。</div>
+    </div>`;
+  openBatchModal('manager', {
+    title: '批次管理',
+    description: '上次批次自动记录最近一次成功批开；命名批次可长期保留。',
+    body,
+    actions: '<button type="button" class="btn btn-primary" id="batch-manager-close">关闭</button>'
+  });
+  document.getElementById('batch-manager-close').addEventListener('click', closeBatchModal);
+  document.querySelectorAll('[data-batch-restore]').forEach(button => {
+    button.addEventListener('click', () => {
+      const id = button.dataset.batchRestore;
+      const batch = id === 'last'
+        ? sessionBatchStore.last_batch
+        : sessionBatchStore.named_batches.find(item => item.id === id);
+      if (batch) restoreSavedBatch(batch);
+    });
+  });
+  document.querySelectorAll('[data-batch-delete]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.batchDelete;
+      const batch = sessionBatchStore.named_batches.find(item => item.id === id);
+      if (!batch) return;
+      const generation = batchRestoreGeneration;
+      if (await deleteNamedBatch(id, batch.name) && generation === batchRestoreGeneration && batchModalMode === 'manager') {
+        renderBatchManager();
+      }
+    });
+  });
+  document.getElementById('batch-manager-save').addEventListener('click', async () => {
+    const name = document.getElementById('batch-manager-name').value;
+    const generation = batchRestoreGeneration;
+    if (await saveNamedBatch(name, currentBatchSelection()) && generation === batchRestoreGeneration && batchModalMode === 'manager') {
+      renderBatchManager();
+    }
+  });
+}
+
+async function openBatchManager() {
+  if (!await refreshBatchStore({ quiet: false })) return;
+  if (document.getElementById('batch-modal').hidden === false) return;
+  renderBatchManager();
+}
+
 // ── Buttons ────────────────────────────────────────────────────────
 document.getElementById('btn-open').addEventListener('click', async () => {
   if (!activeSession) { toast('请先选择一个会话', 'err'); return; }
@@ -2364,6 +3162,877 @@ document.getElementById('btn-terminal').addEventListener('click', async () => {
   await doTerminal(toOpen);
 });
 document.getElementById('btn-open-favs').addEventListener('click', openAllFavorites);
+document.getElementById('btn-last-batch').addEventListener('click', () => {
+  const batch = sessionBatchStore.last_batch;
+  if (batch) restoreSavedBatch(batch);
+});
+document.getElementById('btn-batch-manager').addEventListener('click', openBatchManager);
+
+// ── Read-only Git panel ────────────────────────────────────────────
+// No repository is opened until a project's Git button is clicked. This keeps
+// startup free of extra file-system scans and macOS folder-permission prompts.
+const gitUI = {
+  open: false, generation: 0, listGeneration: 0, detailGeneration: 0,
+  projectPath: '', projectName: '', returnFocus: null,
+  sourceProjectPath: '', sourceProjectName: '', nestedFrom: '',
+  nestedCandidates: [], nestedLoading: false, nestedError: '', nestedTruncated: false, repositoryChooser: false,
+  overview: null, overviewError: '', overviewWarning: '', refs: null, refsError: '',
+  branch: '', commits: [], nextOffset: null, loadingCommits: false, commitsError: '',
+  historyTruncated: false, walkTips: null,
+  selectedOid: '', detail: null, loadingDetail: false, detailError: '', focusOid: ''
+};
+
+function gitTimeLabel(ts) {
+  const value = typeof ts === 'number' ? ts : typeof ts === 'string' && ts.trim() ? Number(ts) : NaN;
+  if (!Number.isFinite(value)) return '';
+  const date = new Date(value * 1000);
+  if (!Number.isFinite(date.getTime())) return '';
+  const pad = number => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function gitStateLabel(state) {
+  return ({
+    clean: '空闲', merge: '合并中', rebase: '变基中', 'cherry-pick': '拣选提交中',
+    revert: '回退中', bisect: '二分查找中', apply: '应用补丁中'
+  })[state] || String(state || '');
+}
+
+function gitFileDisplay(status) {
+  const map = {
+    added: { letter: 'A', label: '新增', className: 'added' },
+    deleted: { letter: 'D', label: '删除', className: 'deleted' },
+    modified: { letter: 'M', label: '修改', className: 'modified' },
+    renamed: { letter: 'R', label: '重命名', className: 'renamed' },
+    copied: { letter: 'C', label: '复制', className: 'copied' },
+    typechange: { letter: 'T', label: '类型', className: 'typechange' },
+    changed: { letter: '?', label: '变更', className: 'changed' }
+  };
+  return map[status] || map.changed;
+}
+
+function gitCandidateMeta(candidate) {
+  if (!candidate || !candidate.hasCommits) return '尚无提交';
+  const head = [candidate.branch || 'HEAD', candidate.shortOid].filter(Boolean).join(' · ');
+  const remote = candidate.github ? ` · ${candidate.github.owner}/${candidate.github.repo}` : '';
+  return head + remote;
+}
+
+function gitRemoteEndpoints(remote) {
+  const endpoints = [];
+  const byUrl = new Map();
+  const add = (entry, isFetch, isPush) => {
+    const url = String(entry?.url || '');
+    if (!url) return;
+    const key = url;
+    let endpoint = byUrl.get(key);
+    if (!endpoint) {
+      endpoint = { url, github: entry?.github || null, fetch: false, push: false };
+      byUrl.set(key, endpoint);
+      endpoints.push(endpoint);
+    }
+    if (!endpoint.github && entry?.github) endpoint.github = entry.github;
+    endpoint.fetch = endpoint.fetch || isFetch;
+    endpoint.push = endpoint.push || isPush;
+  };
+  const fetchUrls = Array.isArray(remote?.fetchUrls) ? remote.fetchUrls : [];
+  const pushUrls = Array.isArray(remote?.pushUrls) ? remote.pushUrls : [];
+  fetchUrls.forEach((entry, index) => add(entry, index === 0, false));
+  pushUrls.forEach(entry => add(entry, false, true));
+  if (!endpoints.length && remote?.displayUrl) {
+    endpoints.push({ url: String(remote.displayUrl), github: remote.github || null, fetch: false, push: false, legacy: true });
+  }
+  return endpoints;
+}
+
+function gitGithubRemoteCount(overview) {
+  const remotes = Array.isArray(overview?.remotes) ? overview.remotes : [];
+  const urls = remotes
+    .flatMap(remote => gitRemoteEndpoints(remote).map(endpoint => endpoint.github?.webUrl?.toLowerCase()))
+    .filter(Boolean);
+  return new Set(urls).size;
+}
+
+function gitRemoteRowMarkup(remote) {
+  const endpoints = gitRemoteEndpoints(remote);
+  const rows = endpoints.map(endpoint => {
+    const direction = endpoint.legacy ? '' : endpoint.fetch && endpoint.push ? 'fetch / push' : endpoint.fetch ? 'fetch' : endpoint.push ? 'push' : '其他';
+    const label = direction ? `<span class="git-remote-direction">${direction}</span>` : '';
+    const button = endpoint.github
+      ? `<button type="button" class="btn btn-outline-secondary" data-git-url="${esc(endpoint.github.webUrl)}" aria-label="在 GitHub 打开 ${esc(remote.name)}${direction ? `（${direction}）` : ''}">在 GitHub 打开</button>`
+      : '';
+    return `<span class="git-remote-endpoint">${label}<code>${esc(endpoint.url)}</code>${button}</span>`;
+  }).join('');
+  const warning = remote.urlsError ? `<span class="git-remote-warning">${esc(remote.urlsError)}</span>` : '';
+  return `<div class="git-remote"><span class="git-remote-name">${esc(remote.name)}</span>${rows}${warning}</div>`;
+}
+
+function gitRepositoryChoicesMarkup() {
+  const candidates = Array.isArray(gitUI.nestedCandidates) ? gitUI.nestedCandidates : [];
+  const choices = candidates.length
+    ? `<div class="git-note">已发现 ${candidates.length} 个候选仓库；已有提交的仓库会显示分支和提交 ID：</div>
+      <div class="git-repo-choices">${candidates.map(candidate => `<button type="button" class="btn btn-outline-secondary git-repo-choice" data-git-action="nested-repo" data-git-path="${esc(candidate.path)}"><span>${esc(candidate.name || candidate.path)}</span><small>${esc(gitCandidateMeta(candidate))}</small><small>${esc(candidate.path)}</small></button>`).join('')}</div>`
+    : '<div class="git-note">项目内（最多向下 3 层）没有发现 Git 仓库。</div>';
+  return `${choices}
+    ${gitUI.nestedTruncated ? '<div class="git-note">扫描已达到安全上限，或部分目录无法读取，结果可能不完整；请从候选中手动选择，或通过实际路径打开未列出的仓库。</div>' : ''}
+    <div class="git-manual-repo">
+      <label for="git-manual-path">仓库不在候选中？输入实际仓库目录（支持更深层或其他本地路径）</label>
+      <div class="git-manual-repo-row"><input id="git-manual-path" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/repository"><button type="button" class="btn btn-outline-secondary" data-git-action="open-manual-repo">打开路径</button></div>
+    </div>`;
+}
+
+function gitOverviewErrorMarkup() {
+  const message = String(gitUI.overviewError || '未知错误');
+  const notRepository = message.includes('不是 Git 仓库');
+  if (!notRepository) {
+    return `<div class="git-error">读取 Git 信息失败: ${esc(message)}<br><button type="button" class="btn btn-outline-secondary" data-git-action="retry-overview">重试</button></div>`;
+  }
+  if (gitUI.nestedLoading) {
+    return '<div class="git-loading">正在查找项目内的嵌套仓库…</div>';
+  }
+  const candidates = Array.isArray(gitUI.nestedCandidates) ? gitUI.nestedCandidates : [];
+  const scanError = gitUI.nestedError
+    ? `<div class="git-note">扫描嵌套仓库失败：${esc(gitUI.nestedError)}</div>`
+    : '';
+  return `<div class="git-error">该项目目录本身不是 Git 仓库。${gitRepositoryChoicesMarkup()}${scanError}
+    <div class="git-note">Git 面板只读取本地已有仓库，不会初始化或修改仓库。</div>
+    <br><button type="button" class="btn btn-outline-secondary" data-git-action="retry-overview">重新扫描</button></div>`;
+}
+
+function openGitPanel(path, trigger, options = {}) {
+  if (!path) { toast('项目路径为空，无法读取 Git', 'err'); return; }
+  if (!document.getElementById('batch-modal').hidden) closeBatchModal();
+  const sourcePath = options.sourcePath || path;
+  const sourceName = options.sourceName || pathBaseName(shortPath(sourcePath)) || sourcePath;
+  const generation = ++gitUI.generation;
+  gitUI.open = true;
+  gitUI.projectPath = path;
+  gitUI.projectName = pathBaseName(shortPath(path)) || path;
+  gitUI.sourceProjectPath = sourcePath;
+  gitUI.sourceProjectName = sourceName;
+  gitUI.nestedFrom = sourcePath !== path ? sourcePath : '';
+  gitUI.nestedCandidates = Array.isArray(options.candidates) ? options.candidates : [];
+  gitUI.nestedTruncated = Boolean(options.nestedTruncated);
+  gitUI.nestedLoading = false;
+  gitUI.nestedError = '';
+  gitUI.repositoryChooser = Boolean(options.showChoices);
+  gitUI.returnFocus = trigger && trigger.isConnected ? trigger : document.activeElement;
+  gitUI.overview = null;
+  gitUI.overviewError = '';
+  gitUI.overviewWarning = '';
+  gitUI.refs = null;
+  gitUI.refsError = '';
+  gitUI.branch = '';
+  gitUI.commits = [];
+  gitUI.nextOffset = null;
+  gitUI.loadingCommits = false;
+  gitUI.commitsError = '';
+  gitUI.historyTruncated = false;
+  gitUI.walkTips = null;
+  gitUI.selectedOid = '';
+  gitUI.detail = null;
+  gitUI.loadingDetail = false;
+  gitUI.detailError = '';
+  gitUI.focusOid = '';
+  document.getElementById('git-dialog-title').textContent = 'Git · ' + gitUI.projectName;
+  document.getElementById('git-dialog-description').textContent = gitUI.nestedFrom
+    ? `原项目 ${shortPath(sourcePath)} → 嵌套仓库 ${shortPath(path)} · 只读读取本地仓库；不会 fetch、checkout、commit 或 push。`
+    : `${shortPath(path)} · 只读读取本地仓库；不会 fetch、checkout、commit 或 push。`;
+  document.getElementById('git-modal').hidden = false;
+  renderGitToolbar();
+  renderGitCommitList();
+  renderGitDetail();
+  document.getElementById('git-close').focus();
+  loadGitOverview(generation);
+}
+
+function closeGitPanel({ restoreFocus = true } = {}) {
+  if (!gitUI.open) return;
+  gitUI.open = false;
+  gitUI.generation += 1;
+  gitUI.listGeneration += 1;
+  gitUI.detailGeneration += 1;
+  document.getElementById('git-modal').hidden = true;
+  const focus = gitUI.returnFocus;
+  gitUI.returnFocus = null;
+  gitUI.sourceProjectPath = '';
+  gitUI.sourceProjectName = '';
+  gitUI.nestedFrom = '';
+  gitUI.nestedCandidates = [];
+  gitUI.nestedTruncated = false;
+  gitUI.nestedLoading = false;
+  gitUI.nestedError = '';
+  gitUI.repositoryChooser = false;
+  gitUI.overview = null;
+  gitUI.overviewError = '';
+  gitUI.overviewWarning = '';
+  gitUI.refs = null;
+  gitUI.refsError = '';
+  gitUI.commits = [];
+  gitUI.nextOffset = null;
+  gitUI.loadingCommits = false;
+  gitUI.commitsError = '';
+  gitUI.historyTruncated = false;
+  gitUI.walkTips = null;
+  gitUI.selectedOid = '';
+  gitUI.detail = null;
+  gitUI.loadingDetail = false;
+  gitUI.detailError = '';
+  gitUI.focusOid = '';
+  if (restoreFocus && focus && focus.isConnected) focus.focus();
+}
+
+function refreshGitPanel() {
+  if (!gitUI.open) return;
+  const generation = ++gitUI.generation;
+  if (!gitUI.nestedFrom) {
+    gitUI.nestedCandidates = [];
+    gitUI.nestedTruncated = false;
+  }
+  gitUI.nestedLoading = false;
+  gitUI.nestedError = '';
+  gitUI.repositoryChooser = false;
+  gitUI.overview = null;
+  gitUI.overviewError = '';
+  gitUI.overviewWarning = '';
+  gitUI.refs = null;
+  gitUI.refsError = '';
+  gitUI.commits = [];
+  gitUI.nextOffset = null;
+  gitUI.loadingCommits = false;
+  gitUI.commitsError = '';
+  gitUI.historyTruncated = false;
+  gitUI.walkTips = null;
+  gitUI.selectedOid = '';
+  gitUI.detail = null;
+  gitUI.loadingDetail = false;
+  gitUI.detailError = '';
+  renderGitToolbar();
+  renderGitCommitList();
+  renderGitDetail();
+  // The toolbar rebuild destroys the focused Refresh/Retry button. Move focus to a
+  // stable control inside the dialog (git-close sits in the header, outside the
+  // rebuilt toolbar) so the modal Tab trap keeps working instead of dropping to body.
+  document.getElementById('git-close')?.focus({ preventScroll: true });
+  loadGitOverview(generation);
+}
+
+async function loadGitOverview(generation) {
+  try {
+    const overview = await invoke('get_git_overview', { projectPath: gitUI.projectPath });
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    gitUI.overview = overview;
+    gitUI.overviewError = '';
+    gitUI.overviewWarning = '';
+    renderGitToolbar();
+    loadGitRefs(generation);
+    loadGitCommits(generation, true);
+  } catch (error) {
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    const errorText = String(error);
+    if (errorText.includes('不是 Git 仓库')) {
+      gitUI.overview = null;
+      gitUI.overviewError = errorText;
+      gitUI.overviewWarning = '';
+      renderGitToolbar();
+      renderGitCommitList();
+      renderGitDetail();
+      findNestedGitRepositories(generation);
+      return;
+    }
+
+    // Status enumeration can be slow or fail even though HEAD and history are
+    // readable. Fall back to the lightweight summary instead of hiding all
+    // commits behind an unrelated overview failure.
+    try {
+      const summary = await invoke('get_git_summary', { projectPath: gitUI.projectPath, forceRefresh: true });
+      if (!gitUI.open || generation !== gitUI.generation) return;
+      gitUI.overview = {
+        summary,
+        upstream: null,
+        status: null,
+        statusError: null,
+        stashCount: null,
+        state: 'clean',
+        remotes: [],
+        remotesTruncated: false,
+        remotesError: null,
+        degraded: true
+      };
+      gitUI.overviewError = '';
+      gitUI.overviewWarning = errorText;
+      renderGitToolbar();
+      loadGitRefs(generation);
+      loadGitCommits(generation, true);
+    } catch (_) {
+      if (!gitUI.open || generation !== gitUI.generation) return;
+      gitUI.overview = null;
+      gitUI.overviewError = errorText;
+      gitUI.overviewWarning = '';
+      renderGitToolbar();
+      renderGitCommitList();
+      renderGitDetail();
+    }
+  }
+}
+
+async function findNestedGitRepositories(generation) {
+  if (!gitUI.open || generation !== gitUI.generation) return;
+  gitUI.nestedLoading = true;
+  gitUI.nestedError = '';
+  renderGitCommitList();
+  try {
+    const search = await invoke('find_git_repositories', {
+      projectPath: gitUI.projectPath
+    });
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    gitUI.nestedCandidates = Array.isArray(search?.candidates) ? search.candidates : [];
+    gitUI.nestedTruncated = Boolean(search?.truncated);
+    gitUI.nestedLoading = false;
+    const withCommits = gitUI.nestedCandidates.filter(candidate => candidate && candidate.hasCommits);
+    const pick = gitUI.nestedTruncated ? null : gitUI.nestedCandidates.length === 1
+      ? gitUI.nestedCandidates[0]
+      : withCommits.length === 1 ? withCommits[0] : null;
+    if (pick && pick.path) {
+      openGitPanel(pick.path, gitUI.returnFocus, {
+        sourcePath: gitUI.sourceProjectPath,
+        sourceName: gitUI.sourceProjectName,
+        candidates: gitUI.nestedCandidates,
+        nestedTruncated: gitUI.nestedTruncated
+      });
+      return;
+    }
+    renderGitToolbar();
+    renderGitCommitList();
+  } catch (error) {
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    gitUI.nestedLoading = false;
+    gitUI.nestedError = String(error);
+    renderGitCommitList();
+  }
+}
+
+async function loadGitRefs(generation) {
+  try {
+    const refs = await invoke('get_git_refs', { projectPath: gitUI.projectPath });
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    gitUI.refs = refs;
+    gitUI.refsError = '';
+    const useAllBranches = gitUI.overview?.summary?.head?.state === 'unborn'
+      && !gitUI.branch && Array.isArray(refs?.branches) && refs.branches.length > 0;
+    if (useAllBranches) gitUI.branch = '*';
+    renderGitToolbar();
+    if (useAllBranches) loadGitCommits(generation, true);
+  } catch (error) {
+    if (!gitUI.open || generation !== gitUI.generation) return;
+    gitUI.refsError = String(error);
+    renderGitToolbar();
+  }
+}
+
+async function loadGitCommits(generation, reset) {
+  if (!gitUI.open || generation !== gitUI.generation) return;
+  const listGeneration = ++gitUI.listGeneration;
+  if (reset) {
+    gitUI.commits = [];
+    gitUI.nextOffset = null;
+    gitUI.walkTips = null;
+    gitUI.historyTruncated = false;
+    gitUI.commitsError = '';
+    gitUI.selectedOid = '';
+    gitUI.detail = null;
+    gitUI.detailError = '';
+    gitUI.loadingDetail = false;
+    gitUI.detailGeneration += 1;
+  } else if (gitUI.nextOffset === null) {
+    return;
+  }
+  const offset = reset ? 0 : gitUI.nextOffset;
+  gitUI.loadingCommits = true;
+  gitUI.commitsError = '';
+  renderGitCommitList();
+  if (reset) renderGitDetail();
+  try {
+    const page = await invoke('get_git_commits', {
+      projectPath: gitUI.projectPath,
+      branch: gitUI.branch || null,
+      offset,
+      limit: 30,
+      walkTips: reset ? null : gitUI.walkTips
+    });
+    if (!gitUI.open || generation !== gitUI.generation || listGeneration !== gitUI.listGeneration) return;
+    if (!Array.isArray(page.walkTips)) throw new Error('提交分页快照缺失，请刷新后重试');
+    gitUI.walkTips = page.walkTips;
+    gitUI.commits = reset ? (page.commits || []) : gitUI.commits.concat(page.commits || []);
+    gitUI.nextOffset = page.nextOffset ?? null;
+    gitUI.historyTruncated = Boolean(page.historyTruncated);
+    gitUI.loadingCommits = false;
+    renderGitCommitList();
+    if (reset && gitUI.commits.length) selectGitCommit(gitUI.commits[0].oid, true);
+  } catch (error) {
+    if (!gitUI.open || generation !== gitUI.generation || listGeneration !== gitUI.listGeneration) return;
+    gitUI.loadingCommits = false;
+    gitUI.commitsError = String(error);
+    renderGitCommitList();
+  }
+}
+
+function selectGitCommit(oid, auto = false) {
+  if (!gitUI.open || !oid) return;
+  const generation = gitUI.generation;
+  const detailGeneration = ++gitUI.detailGeneration;
+  gitUI.selectedOid = oid;
+  gitUI.detail = null;
+  gitUI.detailError = '';
+  gitUI.loadingDetail = true;
+  if (!auto) gitUI.focusOid = oid;
+  renderGitCommitList();
+  renderGitDetail();
+  invoke('get_git_commit', { projectPath: gitUI.projectPath, oid }).then(detail => {
+    if (!gitUI.open || generation !== gitUI.generation || detailGeneration !== gitUI.detailGeneration) return;
+    gitUI.detail = detail;
+    gitUI.loadingDetail = false;
+    renderGitDetail();
+  }).catch(error => {
+    if (!gitUI.open || generation !== gitUI.generation || detailGeneration !== gitUI.detailGeneration) return;
+    gitUI.loadingDetail = false;
+    gitUI.detailError = String(error);
+    renderGitDetail();
+  });
+}
+
+function gitCommitRow(commit) {
+  const active = commit.oid === gitUI.selectedOid;
+  const refs = Array.isArray(commit.refs) ? commit.refs.map(label => {
+    const text = String(label);
+    if (text === 'HEAD') return '<span class="git-ref head">HEAD</span>';
+    if (text.startsWith('tag:')) return `<span class="git-ref tag">${esc(text.slice(4))}</span>`;
+    return `<span class="git-ref">${esc(text)}</span>`;
+  }).join('') : '';
+  return `<button type="button" class="git-commit${active ? ' active' : ''}" data-git-commit="${esc(commit.oid)}" aria-pressed="${active}">
+    <span class="git-commit-top"><span class="git-oid">${esc(commit.shortOid || '')}</span><span class="git-commit-summary">${esc(commit.summary || '(无提交说明)')}</span></span>
+    <span class="git-commit-meta"><span>${esc(commit.authorName || '未知作者')}</span><span>${esc(gitTimeLabel(commit.authoredAt))}</span>${refs}</span>
+  </button>`;
+}
+
+function captureGitFocus(container) {
+  const active = document.activeElement;
+  if (!active || !container.contains(active)) return null;
+  return {
+    id: active.id || '',
+    action: active.dataset?.gitAction || '',
+    url: active.dataset?.gitUrl || '',
+    commit: active.dataset?.gitCommit || '',
+    path: active.dataset?.gitPath || '',
+    value: 'value' in active ? active.value : null,
+  };
+}
+
+function restoreGitFocus(container, focus) {
+  if (!focus) return;
+  // innerHTML rebuilds detach the focused element. Restore the equivalent control
+  // (and an in-progress input value) when it still exists; otherwise park focus on
+  // the stable close button so the modal Tab trap never loses focus to <body>.
+  const target = [...container.querySelectorAll('[id], [data-git-action], [data-git-url], [data-git-commit], [data-git-path]')]
+    .find(element => {
+      if (focus.id) return element.id === focus.id;
+      if (focus.commit) return element.dataset.gitCommit === focus.commit;
+      if (focus.action) return element.dataset.gitAction === focus.action;
+      if (focus.url) return element.dataset.gitUrl === focus.url;
+      if (focus.path) return element.dataset.gitPath === focus.path;
+      return false;
+    });
+  if (target && !target.disabled) {
+    if (focus.value !== null && 'value' in target) target.value = focus.value;
+    target.focus({ preventScroll: true });
+  } else {
+    document.getElementById('git-close')?.focus({ preventScroll: true });
+  }
+}
+
+function renderGitToolbar() {
+  const toolbar = document.getElementById('git-toolbar');
+  if (!toolbar) return;
+  const focus = captureGitFocus(toolbar);
+  if (gitUI.overviewError) {
+    const notRepository = String(gitUI.overviewError).includes('不是 Git 仓库');
+    const candidateCount = gitUI.nestedCandidates.length;
+    toolbar.innerHTML = notRepository
+      ? `<span class="git-chip">${candidateCount ? `发现 ${candidateCount} 个候选仓库` : '未发现仓库'}</span><span class="git-toolbar-spacer"></span>`
+      : '<span class="git-chip err">读取失败</span><span class="git-toolbar-spacer"></span><button type="button" class="btn btn-outline-secondary" data-git-action="retry-overview">重试</button>';
+    restoreGitFocus(toolbar, focus);
+    return;
+  }
+  const overview = gitUI.overview;
+  if (!overview) {
+    toolbar.innerHTML = '<span class="git-loading" style="padding:0">正在读取本地仓库…</span>';
+    restoreGitFocus(toolbar, focus);
+    return;
+  }
+
+  const summary = overview.summary || {};
+  const head = summary.head || {};
+  const status = overview.status;
+  const chips = [];
+  const headLabel = head.state === 'unborn'
+    ? (gitUI.branch === '*' ? `当前分支 ${head.branch || 'HEAD'} 无提交` : '当前分支尚未提交')
+    : head.state === 'detached' ? 'detached HEAD' : `分支 ${head.branch || 'HEAD'}`;
+  chips.push(`<span class="git-chip ${head.state === 'unborn' ? 'warn' : ''}" title="HEAD ${esc(head.oid || '')}">${esc(headLabel)}${head.shortOid ? ' · ' + esc(head.shortOid) : ''}</span>`);
+  if (overview.upstream) {
+    const upstream = overview.upstream;
+    chips.push(`<span class="git-chip" title="上游 ${esc(upstream.name || '')}">↑${Number(upstream.ahead) || 0} ↓${Number(upstream.behind) || 0}</span>`);
+  }
+  if (status) {
+    const total = (Number(status.staged) || 0) + (Number(status.unstaged) || 0) +
+      (Number(status.untracked) || 0) + (Number(status.conflicted) || 0);
+    if (!total) {
+      chips.push('<span class="git-chip ok">工作区干净</span>');
+    } else {
+      chips.push(`<span class="git-chip warn">${total} 项变更</span>`);
+      if (status.staged) chips.push(`<span class="git-chip">暂存 ${status.staged}</span>`);
+      if (status.unstaged) chips.push(`<span class="git-chip">未暂存 ${status.unstaged}</span>`);
+      if (status.untracked) chips.push(`<span class="git-chip">未跟踪 ${status.untracked}</span>`);
+      if (status.conflicted) chips.push(`<span class="git-chip err">冲突 ${status.conflicted}</span>`);
+    }
+  } else if (summary.isBare) {
+    chips.push('<span class="git-chip">bare 仓库 · 无工作区</span>');
+  }
+  if (overview.statusError) {
+    chips.push(`<span class="git-chip warn" title="${esc(overview.statusError)}">工作区状态不可用</span>`);
+  }
+  if (Number(overview.stashCount) > 0) chips.push(`<span class="git-chip">stash ${overview.stashCount}</span>`);
+  if (overview.state && overview.state !== 'clean') {
+    chips.push(`<span class="git-chip warn">${esc(gitStateLabel(overview.state))}</span>`);
+  }
+  if (summary.isShallow) chips.push('<span class="git-chip">浅克隆</span>');
+  if (summary.isWorktree) chips.push('<span class="git-chip">worktree</span>');
+  if (gitUI.nestedFrom) chips.push(`<span class="git-chip" title="${esc(gitUI.nestedFrom)}">嵌套仓库</span>`);
+
+  let branchOptions = `<option value=""${gitUI.branch === '' ? ' selected' : ''}>当前 HEAD</option><option value="*"${gitUI.branch === '*' ? ' selected' : ''}>全部本地分支</option>`;
+  const branches = Array.isArray(gitUI.refs?.branches) ? gitUI.refs.branches : [];
+  branches.forEach(branch => {
+    const selectable = branch.selectable !== false;
+    const selected = selectable && gitUI.branch === branch.name ? ' selected' : '';
+    const disabled = selectable ? '' : ' disabled';
+    branchOptions += `<option value="${esc(branch.name)}"${selected}${disabled}>${esc(branch.name)}${branch.isHead ? ' (当前)' : ''}${selectable ? '' : '（名称编码不受支持）'}</option>`;
+  });
+  if (gitUI.branch && gitUI.branch !== '*' && !branches.some(branch => branch.name === gitUI.branch)) {
+    branchOptions += `<option value="${esc(gitUI.branch)}" selected>${esc(gitUI.branch)}</option>`;
+  }
+
+  const github = summary.github;
+  const remotes = Array.isArray(overview.remotes) ? overview.remotes : [];
+  const githubRemoteCount = gitGithubRemoteCount(overview);
+  let remoteMarkup;
+  const association = summary.githubAssociation || (github ? 'unique' : 'unresolved');
+  if (overview.degraded) {
+    remoteMarkup = '<div class="git-remote"><span>完整概览不可用，当前只显示基本仓库信息；工作区、上游和远程状态未确认。</span></div>';
+  } else if (remotes.length) {
+    remoteMarkup = `<div class="git-remotes" aria-label="远程仓库列表">${remotes.map(gitRemoteRowMarkup).join('')}</div>`;
+    if (githubRemoteCount > 1 && association !== 'unreadable' && (association !== 'explicit' || github)) {
+      remoteMarkup += `<div class="git-remote"><span>${github ? '存在多个 GitHub 远程或同一远程的多个 GitHub 地址；上方仓库按钮使用当前分支明确关联的远程（推送目标）。' : '存在多个 GitHub 远程或同一远程的多个 GitHub 地址，无法确定唯一关联仓库；请按远程地址入口打开。'}提交链接只在完整远程清单能确认唯一 GitHub 仓库时生成。</span></div>`;
+    }
+  } else if (overview.remotesError) {
+    remoteMarkup = '<div class="git-remote"><span>远程状态不可用：' + esc(overview.remotesError) + '</span></div>';
+  } else {
+    remoteMarkup = '<div class="git-remote"><span>没有配置远程仓库</span></div>';
+  }
+  if (association === 'unreadable') {
+    remoteMarkup += '<div class="git-remote"><span>当前分支的显式远程配置不可读；未改用其他 GitHub 仓库作为当前分支关联。提交链接只在完整远程清单能确认唯一 GitHub 仓库时生成。</span></div>';
+  } else if (association === 'explicit' && !github) {
+    remoteMarkup += '<div class="git-remote"><span>当前分支已配置远程关联，但该远程没有确定唯一的 GitHub 仓库地址（目标不是 GitHub、推送目标不一致或不可读）；未改用其他远程作为当前分支关联。提交链接只在完整远程清单能确认唯一 GitHub 仓库时生成。</span></div>';
+  }
+  if (!overview.degraded && remotes.length && overview.remotesError) {
+    remoteMarkup += `<div class="git-remote"><span>部分远程状态未确认：${esc(overview.remotesError)}</span></div>`;
+  }
+  if (!overview.degraded && overview.remotesTruncated) {
+    remoteMarkup += '<div class="git-remote"><span>远程数量较多，最多显示 32 个；origin 仅为排序保留规则，不代表推送目标。</span></div>';
+  }
+
+  toolbar.innerHTML = `${chips.join('')}
+    <span class="git-toolbar-spacer"></span>
+    <label class="git-branch-label">范围 <select id="git-branch" aria-label="选择提交范围">${branchOptions}</select></label>
+    ${gitUI.nestedFrom ? `<button type="button" class="btn btn-outline-secondary" data-git-action="toggle-repository-choices" aria-label="选择其他 Git 仓库">${gitUI.repositoryChooser ? '返回提交' : `选择仓库${gitUI.nestedCandidates.length > 1 ? ` (${gitUI.nestedCandidates.length})` : ''}`}</button>` : ''}
+    <button type="button" class="btn btn-outline-secondary" data-git-action="refresh" aria-label="刷新 Git 面板">刷新</button>
+    ${github ? `<button type="button" class="btn btn-outline-secondary" data-git-url="${esc(github.webUrl)}" aria-label="在 GitHub 打开 ${esc(github.owner)}/${esc(github.repo)}">GitHub ${esc(github.owner)}/${esc(github.repo)}</button>` : ''}
+    ${remoteMarkup}
+    ${gitUI.overviewWarning ? `<div class="git-remote"><span>完整概览读取失败：${esc(gitUI.overviewWarning)}</span><button type="button" class="btn btn-outline-secondary" data-git-action="retry-overview">重试完整概览</button></div>` : ''}
+    ${gitUI.refs?.truncated ? '<div class="git-remote"><span>分支或标签较多，列表和提交上的引用标记可能不完整；可切换至已列出的单个分支读取提交。</span></div>' : ''}
+    ${branches.some(branch => branch.selectable === false) ? '<div class="git-remote"><span>部分分支名称不是 UTF-8，已禁用这些有损名称的选择；仍可通过当前 HEAD 或全部本地分支查看其可达提交。</span></div>' : ''}
+    ${gitUI.refsError ? `<div class="git-remote"><span>分支列表读取失败：${esc(gitUI.refsError)}</span></div>` : ''}`;
+  restoreGitFocus(toolbar, focus);
+}
+
+function renderGitCommitList() {
+  const listEl = document.getElementById('git-commit-list');
+  if (!listEl) return;
+  const focus = captureGitFocus(listEl);
+  const stateEl = document.getElementById('git-commits-state');
+  const titleEl = document.getElementById('git-commits-title');
+  const range = gitUI.branch === '*' ? '全部本地分支' : gitUI.branch || '当前 HEAD';
+  titleEl.textContent = '提交 · ' + range;
+  stateEl.textContent = '';
+
+  if (gitUI.repositoryChooser) {
+    titleEl.textContent = '选择 Git 仓库';
+    stateEl.textContent = gitUI.nestedCandidates.length + ' 个候选';
+    listEl.innerHTML = `<div class="git-empty">${gitRepositoryChoicesMarkup()}</div>`;
+    restoreGitFocus(listEl, focus);
+    return;
+  }
+  if (gitUI.overviewError) {
+    listEl.innerHTML = gitOverviewErrorMarkup();
+    restoreGitFocus(listEl, focus);
+    return;
+  }
+  if (!gitUI.overview) {
+    listEl.innerHTML = '<div class="git-loading">正在读取提交记录…</div>';
+    restoreGitFocus(listEl, focus);
+    return;
+  }
+
+  let html = '';
+  if (gitUI.commits.length) {
+    html += '<div class="git-commits">' + gitUI.commits.map(gitCommitRow).join('') + '</div>';
+    stateEl.textContent = gitUI.commits.length + ' 条';
+  }
+  if (gitUI.loadingCommits) {
+    if (!gitUI.commits.length) html = '<div class="git-loading">正在读取提交记录…</div>';
+    else html += '<div class="git-note">正在加载更早的提交…</div>';
+  } else if (gitUI.commitsError) {
+    const retryAction = gitUI.commits.length ? 'retry-more' : 'retry-commits';
+    html += `<div class="git-error">加载提交失败: ${esc(gitUI.commitsError)}<br><button type="button" class="btn btn-outline-secondary" data-git-action="${retryAction}">重试</button></div>`;
+  } else if (!gitUI.commits.length) {
+    const unborn = gitUI.overview?.summary?.head?.state === 'unborn';
+    html = `<div class="git-empty">${unborn ? '当前分支还没有提交；如其他分支已有提交，可切换到“全部本地分支”。' : '当前范围没有提交。'}</div>`;
+  }
+  if (gitUI.historyTruncated && !gitUI.loadingCommits) {
+    html += '<div class="git-note">已达到提交分页安全上限，更早历史未继续加载；可在终端中使用 git log 查看完整历史。</div>';
+  }
+  if (!gitUI.loadingCommits && !gitUI.commitsError && gitUI.nextOffset !== null && gitUI.commits.length) {
+    html += '<button type="button" class="btn btn-outline-secondary git-more" data-git-action="more">加载更早</button>';
+  }
+  listEl.innerHTML = html;
+  restoreGitFocus(listEl, focus);
+
+  if (gitUI.focusOid) {
+    const target = [...listEl.querySelectorAll('[data-git-commit]')]
+      .find(row => row.dataset.gitCommit === gitUI.focusOid);
+    gitUI.focusOid = '';
+    target?.focus();
+  }
+}
+
+function renderGitDetail() {
+  const detailEl = document.getElementById('git-detail');
+  if (!detailEl) return;
+  const stateEl = document.getElementById('git-detail-state');
+  stateEl.textContent = '';
+  if (gitUI.repositoryChooser) {
+    detailEl.innerHTML = '<div class="git-empty">选择一个候选仓库，或输入它的实际目录。</div>';
+    return;
+  }
+  if (!gitUI.selectedOid) {
+    detailEl.innerHTML = '<div class="git-empty">选择左侧一条提交查看详情。</div>';
+    return;
+  }
+  if (gitUI.loadingDetail) {
+    detailEl.innerHTML = '<div class="git-loading">正在读取提交详情…</div>';
+    return;
+  }
+  if (gitUI.detailError) {
+    detailEl.innerHTML = `<div class="git-error">读取提交详情失败: ${esc(gitUI.detailError)}<br><button type="button" class="btn btn-outline-secondary" data-git-action="retry-detail">重试</button></div>`;
+    return;
+  }
+  const detail = gitUI.detail;
+  if (!detail) {
+    detailEl.innerHTML = '<div class="git-loading">正在读取提交详情…</div>';
+    return;
+  }
+
+  stateEl.textContent = detail.shortOid || '';
+  const files = Array.isArray(detail.files) ? detail.files : [];
+  const association = gitUI.overview?.summary?.githubAssociation || '';
+  const unreadableAssociation = !detail.githubCommitUrl && association === 'unreadable';
+  const explicitWithoutUniqueGithub = !detail.githubCommitUrl && association === 'explicit' && !gitUI.overview?.summary?.github;
+  const ambiguousCommitRemote = !detail.githubCommitUrl && association !== 'unreadable' && !explicitWithoutUniqueGithub && gitGithubRemoteCount(gitUI.overview) > 1;
+  const incompleteCommitRemote = !detail.githubCommitUrl && Boolean(
+    gitUI.overview?.degraded || gitUI.overview?.remotesError
+  );
+  const commitRemoteNote = incompleteCommitRemote
+    ? '远程清单无法完整读取，无法确认该提交的唯一 GitHub 仓库，因此未生成提交链接；可重试远程读取，或使用已显示远程自己的仓库入口。'
+    : unreadableAssociation
+      ? '当前分支的显式远程配置不可读，未改用其他仓库作为分支关联；远程清单也无法确认该提交的唯一 GitHub 仓库，因此未生成提交链接。'
+      : explicitWithoutUniqueGithub
+        ? '当前分支的显式远程没有确定唯一的 GitHub 仓库地址，未改用其他远程作为分支关联；同时无法确认该提交的唯一 GitHub 仓库，因此未生成提交链接。可使用已显示且确实属于 GitHub 的远程入口。'
+        : ambiguousCommitRemote
+          ? '存在多个 GitHub 仓库，无法仅凭本地提交判断其远程归属，因此未生成提交链接；可使用上方各远程自己的仓库入口。'
+          : !detail.githubCommitUrl
+            ? '无法从完整远程清单确定唯一的 GitHub 仓库，因此未生成提交链接；可使用已显示且确实属于 GitHub 的远程入口。'
+            : '';
+  const fileRows = files.map(file => {
+    const display = gitFileDisplay(file.status);
+    const path = file.oldPath ? `${esc(file.oldPath)} → ${esc(file.path)}` : esc(file.path);
+    return `<li class="git-file"><span class="git-file-status ${display.className}">${display.letter} ${display.label}</span><span class="git-file-path">${path}</span></li>`;
+  }).join('');
+  const parents = Array.isArray(detail.parents) && detail.parents.length
+    ? `<span>父提交 ${detail.parents.map(parent => esc(String(parent).slice(0, 8))).join(', ')}</span>`
+    : '<span>根提交</span>';
+  detailEl.innerHTML = `
+    <div class="git-detail-head">
+      <h3>${esc(detail.summary || '(无提交说明)')}</h3>
+      <div class="git-detail-meta">
+        <span>${esc(detail.authorName || '未知作者')}</span>
+        <span>${esc(gitTimeLabel(detail.committedAt))}</span>
+        <span>${esc(detail.oid || '')}</span>
+        ${parents}
+      </div>
+      <div class="git-detail-actions">
+        <button type="button" class="btn btn-outline-secondary" data-git-copy="${esc(detail.oid || '')}">复制提交 ID</button>
+        ${detail.githubCommitUrl ? `<button type="button" class="btn btn-outline-secondary" data-git-url="${esc(detail.githubCommitUrl)}">在 GitHub 打开提交</button>` : ''}
+      </div>
+      ${commitRemoteNote ? `<div class="git-note">${esc(commitRemoteNote)}</div>` : ''}
+    </div>
+    <pre class="git-message">${esc(detail.message || '(无提交说明)')}</pre>
+    <div class="git-files">
+      <div class="git-files-head"><span>文件变更 ${files.length}${detail.filesTruncated ? '（已截断）' : ''}</span><span>相对第一个父提交</span></div>
+      ${fileRows ? `<ul>${fileRows}</ul>` : '<div class="git-empty">没有文件变更。</div>'}
+      ${detail.filesTruncated ? '<div class="git-note">文件列表只显示前 500 项。</div>' : ''}
+    </div>`;
+}
+
+async function openGitHubUrl(url) {
+  if (!url) return;
+  try {
+    await invoke('open_external_url', { url });
+  } catch (error) {
+    toast('打开 GitHub 链接失败: ' + String(error), 'err');
+  }
+}
+
+document.getElementById('session-git-btn').addEventListener('click', () => {
+  if (!activeSession || !activeSession.project_path) {
+    toast('当前会话没有可用的项目路径', 'err');
+    return;
+  }
+  openGitPanel(activeSession.project_path, document.getElementById('session-git-btn'));
+});
+document.getElementById('git-close').addEventListener('click', () => closeGitPanel());
+document.getElementById('git-modal').addEventListener('click', event => {
+  if (event.target === event.currentTarget) {
+    closeGitPanel();
+    return;
+  }
+  const actionButton = event.target.closest('[data-git-action]');
+  if (actionButton) {
+    const action = actionButton.dataset.gitAction;
+    if (action === 'refresh' || action === 'retry-overview') refreshGitPanel();
+    else if (action === 'retry-commits') loadGitCommits(gitUI.generation, true);
+    else if (action === 'retry-more') loadGitCommits(gitUI.generation, false);
+    else if (action === 'retry-detail' && gitUI.selectedOid) selectGitCommit(gitUI.selectedOid);
+    else if (action === 'more') loadGitCommits(gitUI.generation, false);
+    else if (action === 'toggle-repository-choices') {
+      gitUI.repositoryChooser = !gitUI.repositoryChooser;
+      renderGitToolbar();
+      renderGitCommitList();
+      renderGitDetail();
+      if (gitUI.repositoryChooser) document.getElementById('git-manual-path')?.focus();
+    }
+    else if (action === 'open-manual-repo') {
+      const input = document.getElementById('git-manual-path');
+      const path = input ? input.value : '';
+      if (!path.trim()) {
+        toast('请输入仓库目录', 'err');
+        input?.focus();
+      } else {
+        openGitPanel(path, gitUI.returnFocus, {
+          sourcePath: gitUI.sourceProjectPath,
+          sourceName: gitUI.sourceProjectName,
+          candidates: gitUI.nestedCandidates,
+        nestedTruncated: gitUI.nestedTruncated
+        });
+      }
+    }
+    else if (action === 'nested-repo' && actionButton.dataset.gitPath) {
+      openGitPanel(actionButton.dataset.gitPath, gitUI.returnFocus, {
+        sourcePath: gitUI.sourceProjectPath,
+        sourceName: gitUI.sourceProjectName,
+        candidates: gitUI.nestedCandidates,
+        nestedTruncated: gitUI.nestedTruncated
+      });
+    }
+    return;
+  }
+  const urlButton = event.target.closest('[data-git-url]');
+  if (urlButton) {
+    openGitHubUrl(urlButton.dataset.gitUrl);
+    return;
+  }
+  const copyButton = event.target.closest('[data-git-copy]');
+  if (copyButton) {
+    clipCopy(copyButton.dataset.gitCopy, '提交 ID');
+    return;
+  }
+  const commitButton = event.target.closest('[data-git-commit]');
+  if (commitButton) selectGitCommit(commitButton.dataset.gitCommit);
+});
+document.getElementById('git-modal').addEventListener('change', event => {
+  if (event.target.id !== 'git-branch') return;
+  gitUI.branch = event.target.value;
+  loadGitCommits(gitUI.generation, true);
+});
+document.getElementById('git-modal').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.id === 'git-manual-path') {
+    event.preventDefault();
+    document.querySelector('#git-modal [data-git-action="open-manual-repo"]')?.click();
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeGitPanel();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = [...document.querySelectorAll('#git-modal button:not(:disabled), #git-modal select:not(:disabled), #git-modal input:not(:disabled)')]
+    .filter(element => element.getClientRects().length > 0);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+document.getElementById('batch-close').addEventListener('click', closeBatchModal);
+document.getElementById('batch-modal').addEventListener('click', event => {
+  if (event.target === event.currentTarget) closeBatchModal();
+});
+document.getElementById('batch-modal').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeBatchModal();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = [...document.querySelectorAll('#batch-modal button:not(:disabled), #batch-modal input:not(:disabled)')]
+    .filter(element => element.getClientRects().length > 0);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 document.getElementById('btn-fav').addEventListener('click', async () => {
   if (!activeSession) { toast('请先选择一个会话', 'err'); return; }
   await doToggleFav(activeSession);
@@ -2376,11 +4045,15 @@ function syncAutostartButton() {
   btn.style.color = '';
   btn.classList.toggle('is-on', autostartOn);
   btn.setAttribute('aria-pressed', String(autostartOn));
-  btn.title = autostartOn ? '登录后只自动打开本应用，不恢复 Terminal（点击关闭）' : '开启登录后自动打开本应用，不恢复 Terminal（点击开启）';
+  btn.title = autostartOn
+    ? '关闭开机自启（当前登录后只启动管理器，不恢复 Terminal）'
+    : '开启开机自启（登录后只启动管理器，不恢复 Terminal）';
+  btn.setAttribute('aria-label', btn.title);
 }
 document.getElementById('btn-autostart').addEventListener('click', async () => {
   const btn = document.getElementById('btn-autostart');
   if (btn.disabled) return;
+  const hadFocus = document.activeElement === btn;
   btn.disabled = true;
   const desired = !autostartOn;
   try {
@@ -2400,6 +4073,8 @@ document.getElementById('btn-autostart').addEventListener('click', async () => {
     toast('自启设置失败: ' + String(e), 'err');
   } finally {
     btn.disabled = false;
+    // Disabling the focused button strands keyboard focus on <body>; restore it.
+    if (hadFocus && document.activeElement === document.body) btn.focus({ preventScroll: true });
   }
 });
 
@@ -2450,6 +4125,21 @@ document.getElementById('search').addEventListener('input', () => {
 
 // ── Keyboard shortcuts ─────────────────────────────────────────────
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.getElementById('git-modal')?.hidden) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeGitPanel();
+    return;
+  }
+  if (e.key === 'Escape' && !document.getElementById('batch-modal')?.hidden) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeBatchModal();
+    return;
+  }
+  // Modal-local handlers above own Escape and Tab. No global session shortcut
+  // may rerender, refresh, select or move focus behind a visible dialog.
+  if (!document.getElementById('git-modal')?.hidden || !document.getElementById('batch-modal')?.hidden) return;
   const tgt = document.activeElement;
   const inSearch = tgt?.id === 'search';
   const inInput = !!(tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable));
@@ -2646,12 +4336,14 @@ async function loadClaudeStorageStats() {
 
 async function switchProvider(provider) {
   if (!providerStates[provider] || provider === currentProvider) return;
+  closeGitPanel({ restoreFocus: false });
   clearTimeout(searchTimer);
   captureCurrentProvider();
   ++activationToken; // invalidate detail and pagination requests from the previous provider
   chatSearchClose();
   hideCtxMenu();
   ctxTarget = null;
+  ctxTrigger = null;
   currentProvider = provider;
 
   const state = providerStates[provider];
@@ -2793,7 +4485,7 @@ async function loadSessions(options) {
     if (ctxTarget && providerOf(ctxTarget) === provider) {
       const updatedTarget = sessions.find(s => sameSessionIdentity(s, ctxTarget));
       if (updatedTarget) ctxTarget = updatedTarget;
-      else { ctxTarget = null; hideCtxMenu(); }
+      else { ctxTarget = null; ctxTrigger = null; hideCtxMenu(); }
     }
 
     // A late response for a hidden provider updates only its own cached state.
@@ -2910,9 +4602,18 @@ async function checkForUpdates(manual = false) {
   }
 
   const promise = (async () => {
+    let restoreCheckFocus = false;
     try {
       if (manual) setUpdateStatus(`正在检查 ${repository} 的最新稳定 Release…`);
-      document.getElementById('update-check-now').disabled = true;
+      const checkBtn = document.getElementById('update-check-now');
+      const updateModal = document.getElementById('update-modal');
+      // Disabling the focused button moves focus to <body> in Chromium. While a real
+      // network check runs, that lets Tab escape the dialog, because the Tab trap lives
+      // on the modal and never sees keys targeted at <body>. Park focus on the always-
+      // enabled close button first so the dialog keeps focus for the whole check.
+      restoreCheckFocus = !updateModal.hidden && document.activeElement === checkBtn;
+      if (restoreCheckFocus) document.getElementById('update-close')?.focus({ preventScroll: true });
+      checkBtn.disabled = true;
       const result = await invoke('check_for_updates');
       // A response for a previously configured repository must not overwrite
       // the panel or banner after the user has saved a different repository.
@@ -2929,7 +4630,16 @@ async function checkForUpdates(manual = false) {
       }
       return null;
     } finally {
-      document.getElementById('update-check-now').disabled = false;
+      const checkBtn = document.getElementById('update-check-now');
+      const updateModal = document.getElementById('update-modal');
+      checkBtn.disabled = false;
+      // If the disable dropped focus out of the dialog (or parked it on the close
+      // button), put it back on the check button the user activated.
+      if (!updateModal.hidden && !updateModal.contains(document.activeElement)) {
+        checkBtn.focus({ preventScroll: true });
+      } else if (restoreCheckFocus && document.activeElement === document.getElementById('update-close')) {
+        checkBtn.focus({ preventScroll: true });
+      }
       if (updateCheckPromise === promise) {
         updateCheckPromise = null;
         updateCheckRepository = '';
@@ -3058,6 +4768,9 @@ async function init() {
     autostartOn = await invoke('get_autostart_status');
     syncAutostartButton();
   } catch(_) {}
+
+  // Batch history is optional; a read failure must not block session loading.
+  await refreshBatchStore({ quiet: true });
 
   // Load only the local update settings before starting a non-blocking check.
   // No repository means no GitHub request; background failures never interrupt sessions.

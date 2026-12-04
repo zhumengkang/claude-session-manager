@@ -79,6 +79,15 @@ struct GitHubRelease {
 }
 
 fn update_settings_path() -> PathBuf {
+    update_settings_path_from(std::env::var_os("CSM_UPDATE_CONFIG_DIR").map(PathBuf::from))
+}
+
+fn update_settings_path_from(config_dir_override: Option<PathBuf>) -> PathBuf {
+    if let Some(directory) = config_dir_override.filter(|path| !path.as_os_str().is_empty()) {
+        return directory.join("update-settings.json");
+    }
+    // On Windows, dirs uses SHGetKnownFolderPath rather than the APPDATA
+    // environment variable. Isolated tests must use the explicit override.
     dirs::config_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_default()
@@ -385,6 +394,15 @@ mod tests {
         let loaded = load_settings_from(&path).unwrap();
         assert_eq!(loaded.github_repository, DEFAULT_GITHUB_REPOSITORY);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn explicit_update_config_directory_selects_the_isolated_settings_file() {
+        let directory = PathBuf::from("isolated-update-config");
+        assert_eq!(
+            update_settings_path_from(Some(directory.clone())),
+            directory.join("update-settings.json")
+        );
     }
 
     #[test]

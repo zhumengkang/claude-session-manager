@@ -10,6 +10,7 @@ if (process.platform !== 'win32' || !fs.existsSync(configPath) || !fs.existsSync
   throw new Error('Usage: windows-gui-smoke.mjs FIXTURE_JSON CSM_APP_EXE');
 }
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+const updateSettingsBefore = fs.readFileSync(config.updateSettingsPath);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.CSM_WINDOWS_CDP_PORT || 19337);
 const env = {
@@ -19,12 +20,26 @@ const env = {
   CODEX_HOME: config.codexDir,
   CSM_CACHE_DIR: config.cacheDir,
   CSM_DEBUG_LOG: config.debugLog,
+  CSM_UPDATE_CONFIG_DIR: config.updateConfigDir,
   CSM_FIXTURE_CONFIG: configPath,
   CSM_FIXTURE_TOKEN: config.token,
   CSM_FIXTURE_TRUST_ID: config.trustSessionId || '',
   WEBVIEW2_USER_DATA_FOLDER: config.webviewDir,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
 };
+const captureExternalTerminalBaseline = artifactName => {
+  const outputPath = path.join(config.root, `${artifactName}.json`);
+  execFileSync('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'terminal-baseline.ps1'),
+    '-OutputPath', outputPath,
+  ], { encoding: 'utf8', timeout: 45000, windowsHide: true });
+  return JSON.parse(fs.readFileSync(outputPath, 'utf8').replace(/^﻿/, ''));
+};
+const terminalBaselineBefore = captureExternalTerminalBaseline('terminal-external-baseline-before');
+if (process.env.CSM_TEST_EXCLUDE_TERMINAL_HWND) {
+  assert(terminalBaselineBefore.exclusion_source === 'environment' && terminalBaselineBefore.excluded_terminal_window,
+    'Parallels runner excludes exactly its own Terminal console-owner window from the external baseline');
+}
 const appLog = fs.openSync(path.join(config.root, 'app-process.log'), 'a');
 const app = spawn(appPath, [], { env, stdio: ['ignore', appLog, appLog], windowsHide: false });
 fs.closeSync(appLog);
@@ -125,6 +140,10 @@ try {
   assert(cdp.requests.every(url => !isExternalHttp(url)), 'Application loads no runtime CDN resources');
   const c1 = config.sessions.find(s => s.provider === 'claude' && s.title.endsWith('Alpha'));
   await cdp.evaluate(`window.__testCalls=[]; window.__originalInvoke=invoke; invoke=async (cmd,args={}) => { try { const result=await window.__originalInvoke(cmd,args); window.__testCalls.push({cmd,args,result}); return result; } catch (error) { window.__testCalls.push({cmd,args,error:String(error)}); throw error; } }; true`);
+  const updateSettingsProbe = await cdp.evaluate(`invoke('get_update_settings')`);
+  fs.writeFileSync(path.join(config.root, 'update-settings-probe.json'), JSON.stringify(updateSettingsProbe, null, 2));
+  assert(updateSettingsProbe?.github_repository === config.updateSentinelRepository && updateSettingsProbe?.auto_check === false,
+    'Real Windows backend reads the isolated update sentinel with automatic checks disabled');
   await cdp.evaluate(`document.querySelector('.session-item[data-id=${JSON.stringify(c1.id)}] .s-body').click()`);
   await cdp.waitFor(`activeSession?.session_id === ${JSON.stringify(c1.id)} && chatLoaded && chatMsgs.length === 200`);
   assert(await cdp.evaluate(`chatMsgs.at(-1).text.includes('Latest **Windows** message')`), 'Detail initially positions at the newest Windows fixture message');
@@ -417,7 +436,16 @@ try {
 
   fs.writeFileSync(path.join(config.root, 'network-requests.json'), JSON.stringify(cdp.requests, null, 2));
   assert(cdp.errors.length === 0, 'Real Windows WebView2 reports no JavaScript exceptions');
-  console.log(`WINDOWS_GUI_SMOKE_OK run=${config.runId} nativeWindow=3 nativeTabs=4 providers=5 sequence=claude_then_codex negativeLaunchGuards=3 codexReopen=1 daemonSourceGuards=2 concurrentAliasRequests=8 concurrentAliasOpened=1`);
+  const updateNetworkCalls = await cdp.evaluate(`window.__testCalls.filter(c => c.cmd === 'check_for_updates' || c.cmd === 'open_update_release')`);
+  const updateSettingsUnchanged = fs.readFileSync(config.updateSettingsPath).equals(updateSettingsBefore);
+  fs.writeFileSync(path.join(config.root, 'update-isolation-result.json'), JSON.stringify({
+    sentinelRepository: config.updateSentinelRepository,
+    automaticChecksDisabled: updateSettingsProbe.auto_check === false,
+    settingsUnchanged: updateSettingsUnchanged,
+    explicitUpdateNetworkCalls: updateNetworkCalls,
+  }, null, 2));
+  assert(updateNetworkCalls.length === 0, 'Terminal suite performs no explicit update check or release-page IPC');
+  assert(updateSettingsUnchanged, 'Isolated update settings remain byte-for-byte unchanged');
 } catch (error) {
   failure = error;
 } finally {
@@ -451,6 +479,31 @@ try {
   if (!appTerminationRequested && app.exitCode !== null && app.exitCode !== 0) {
     failure ||= new Error(`Test app exited unexpectedly with code ${app.exitCode}`);
   }
+  try {
+    fs.copyFileSync(config.updateSettingsPath, path.join(config.root, 'update-settings-final.json'));
+    if (!fs.readFileSync(config.updateSettingsPath).equals(updateSettingsBefore)) {
+      failure ||= new Error('Isolated update settings changed during the Terminal suite or cleanup');
+    }
+  } catch (error) { failure ||= error; console.error(error); }
+  try {
+    const terminalBaselineAfter = captureExternalTerminalBaseline('terminal-external-baseline-after');
+    const baselineUnchanged = JSON.stringify(terminalBaselineBefore.external_windows) === JSON.stringify(terminalBaselineAfter.external_windows);
+    fs.writeFileSync(path.join(config.root, 'terminal-external-baseline-result.json'), JSON.stringify({
+      unchanged: baselineUnchanged,
+      beforeWindows: terminalBaselineBefore.external_windows.length,
+      afterWindows: terminalBaselineAfter.external_windows.length,
+      exclusionSourceBefore: terminalBaselineBefore.exclusion_source,
+      exclusionSourceAfter: terminalBaselineAfter.exclusion_source,
+    }, null, 2));
+    if (!baselineUnchanged) {
+      failure ||= new Error('External Terminal UIA windows or tab Runtime IDs changed during the suite');
+    } else {
+      console.log(`EXTERNAL_TERMINAL_UIA_BASELINE_OK windows=${terminalBaselineBefore.external_windows.length}`);
+    }
+  } catch (error) { failure ||= error; console.error(error); }
   fs.writeFileSync(path.join(config.root, 'gui-smoke-result.json'), JSON.stringify({ ok: !failure, error: failure ? String(failure) : null, finishedAt: new Date().toISOString() }, null, 2));
+}
+if (!failure) {
+  console.log(`WINDOWS_GUI_SMOKE_OK run=${config.runId} nativeWindow=3 nativeTabs=4 providers=5 sequence=claude_then_codex negativeLaunchGuards=3 codexReopen=1 daemonSourceGuards=2 concurrentAliasRequests=8 concurrentAliasOpened=1 updateNetworkCalls=0 updateSettingsUnchanged=1 externalTerminalBaseline=1`);
 }
 if (failure) throw failure;

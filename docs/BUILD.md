@@ -247,6 +247,7 @@ cd <REPO>
 
 - macOS 与 Xcode Command Line Tools。
 - stable Rust，包含 `rustc`、`cargo`，使用 rustup 管理工具链。
+- CMake，可从 `PATH` 调用。`libgit2-sys` 使用 vendored libgit2，构建时会调用 CMake；不需要另外安装系统 libgit2。
 - Tauri CLI 2。
 - 运行和恢复测试需要系统 Terminal、Claude Code / Codex CLI。
 - **仅前端 mock 冒烟测试**额外需要 Node.js 和 Chrome；正常前端构建不需要 Node。
@@ -256,6 +257,7 @@ xcode-select --install
 rustc --version
 cargo --version
 rustup show active-toolchain
+cmake --version
 ```
 
 安装 Tauri CLI 2：
@@ -398,6 +400,7 @@ cargo tauri build --target universal-apple-darwin
 6. Windows Terminal，确认 `wt.exe` 应用执行别名可用。
 7. Windows PowerShell `powershell.exe`；当前后端不是自动改用 `pwsh`。
 8. 运行恢复测试时需要原生 Windows Claude/Codex CLI。
+9. CMake，可从 `PATH` 调用。`libgit2-sys` 使用 vendored libgit2，构建时会调用 CMake；不需要另外安装系统 libgit2 或 Git for Windows。
 
 PowerShell 检查：
 
@@ -405,6 +408,7 @@ PowerShell 检查：
 rustc --version
 cargo --version
 rustup show
+cmake --version
 where.exe claude
 where.exe codex
 where.exe wt
@@ -465,7 +469,7 @@ cargo tauri build --bundles msi
 src-tauri/target/release/bundle/msi/
 ```
 
-**MSI 命令未在当前验收中执行，不能标为已验证。** 当前只完成 Windows 11 ARM64 Release/NSIS 和最终安装路径 GUI；Windows x64、Explorer、自启动真实切换、原生标签聚焦和真实 `.ps1` Provider 完整恢复仍有独立缺口。
+**MSI 命令未在当前验收中执行，不能标为已验证。** 当前只完成 Windows 11 ARM64 Release/NSIS 和最终安装路径 GUI；Windows x64、Explorer、自启动真实切换和原生标签聚焦仍有独立缺口。合成 `.ps1` Provider 的独立 Release 恢复已实测，官方账号 CLI 完整 TUI 与安装版新二进制不在该结果范围内。
 
 全局 `bundle.targets` 保持 macOS 的 `app` / `dmg`，Windows 通过 `--bundles` 显式选择，避免 macOS 默认构建强制引入 Windows bundler。
 
@@ -525,6 +529,7 @@ Windows workflow **不再安装 Tauri CLI、不构建 NSIS、不上传 artifact*
 | Windows 报 `link.exe not found` | 没装 MSVC C++ 生成工具 | 回到 Visual Studio Build Tools，勾选“使用 C++ 的桌面开发”和 ARM64 生成工具，重开 PowerShell |
 | Windows 报 `could not find toolchain ... msvc` | Rust 装成了 GNU 工具链，或工具链不匹配架构 | 用 `rustup toolchain list` 查看实际名称，再 `rustup default <工具链名>` 切到 MSVC；x64 通常是 `stable-x86_64-pc-windows-msvc`，ARM64 通常是 `stable-aarch64-pc-windows-msvc` |
 | `libsqlite3-sys` / C 编译失败 | 缺 C 编译器或 Windows SDK | 安装 Visual Studio C++ 工作负载和 Windows SDK；只装 Rust 不够 |
+| `CMake was not found` / `libgit2-sys` 构建失败 | CMake 不在 `PATH`，或 C 工具链不完整 | 安装 CMake 并确认 `cmake --version`；Windows 还要确认 MSVC 和 Windows SDK 已安装。不要用系统 libgit2 替换 vendored 构建 |
 | 首次构建卡在下载 | 依赖、NSIS 或 Rust crate 需要联网 | 检查代理/DNS，稳定网络后重试；不要删除 `src-tauri` 源码 |
 | 构建成功但 App 打不开 | 运行组件缺失或安装不完整 | macOS 检查 `/Applications` 中的完整 `.app`；Windows 检查 WebView2 和安装路径 |
 | 重新构建后权限失效 | ad hoc 签名变化导致旧 TCC 不匹配 | 按 [INSTALL.md · 重编译或替换 App 后权限失效](INSTALL.md#重编译或替换-app-后权限失效) 重新授权 |

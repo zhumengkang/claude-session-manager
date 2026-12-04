@@ -17,6 +17,8 @@
 | `csm-macos-live-ui.png` | macOS 安装版主界面：目录分组、搜索、收藏与底部操作区 | 作者本机 macOS 安装版实机截图 |
 | `csm-macos-live-update.png` | macOS 安装版的更新面板与同版本检查结果 | 作者本机 macOS 安装版实机截图 |
 | `csm-macos-live-banner.png` | macOS 0.1.0 检查到 `v0.1.1` 的升级横幅 | 作者本机 macOS 安装版实机截图 |
+| `csm-macos-git-entries.png` | macOS 本地构建：项目标题、会话详情标题栏与右键菜单的 Git 入口 | macOS 本地构建 + 合成项目 |
+| `csm-macos-git-panel.png` | macOS 本地构建的只读 Git 面板：分支、工作区计数、提交列表与详情 | macOS 本地构建 + 合成仓库 |
 | `csm-windows-live-ui.png` | Windows 11 ARM64 安装版主界面与会话详情 | 作者本机 Windows 11 ARM64 安装版实机截图 |
 | `csm-windows-live-update.png` | Windows 安装版的更新面板与检查结果 | 作者本机 Windows 11 ARM64 安装版实机截图 |
 | `install-macos-dmg.png` | DMG 窗口：把 App 拖到 Applications，含红色箭头标注 | macOS 实机窗口截图 + 标注 |
@@ -36,6 +38,7 @@
 
 - 八张 `csm-ui-*.png` 由 `smoke-tests/frontend-smoke.mjs` 驱动真实 `src/index.html` 在 headless Chrome 中生成，使用模拟 IPC 和 `/mock/...` 路径。更新图片使用 `example-owner/session-manager` 与 `9.9.9` 合成高版本，不是真实 GitHub 发布证据。
 - 五张 `csm-macos-live-*.png` / `csm-windows-live-*.png` 是作者本机安装版的窗口截图，不是 mock。只包含会话标题、项目分组和版本号，不含消息正文、凭据或完整用户路径；更新面板与横幅中的仓库是项目公开仓库，版本号是对应发布时的真实 latest。
+- 两张 `csm-macos-git-*.png` 来自 2026-12-01 macOS 本地构建，使用隔离配置和 `/private/tmp` 下的合成项目与仓库，不是安装版截图；项目、会话、提交、作者与远程均为测试数据。
 - 六张 `install-*.png` 来自真实安装窗口。Windows 向导截图取自 0.1.1 同版本维护流程；首次安装或从旧版本升级时会跳过维护页，其余页面与按钮相同。`install-windows-setup-location.png` 中的用户名已打码。`install-macos-dmg.png` 的红色箭头是后加标注。
 - `csm-windows-webview2.png` 来自真实 Windows 11 ARM64 Release App 的 WebView2 CDP；两张 Terminal PNG 分别只对 UIA 已验证属于本次运行的 Claude/Codex Terminal HWND 调用 `PrintWindow`，不是全屏截图。
 - Chrome mock 与 Windows 隔离夹具图片中的会话、消息、路径和 Session ID 都是模拟数据；实机截图只显示本机会话标题。

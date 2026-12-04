@@ -76,6 +76,12 @@ const mockSource = `
     updateSettings: { current_version: '0.1.0', github_repository: '', auto_check: true, dismissed_version: null },
     updateResult: null,
     updateCheckError: '',
+    blockUpdateCheck: false,
+    updateCheckResolvers: [],
+    blockAutostart: false,
+    autostartResolvers: [],
+    blockMessages: false,
+    messageResolvers: [],
     openedUpdateUrls: [],
   };
   window.__mock = state;
@@ -112,6 +118,10 @@ const mockSource = `
       }
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(args.sessionId)) {
         throw new Error('Message page session ID is not a UUID');
+      }
+      if (state.blockMessages) {
+        // Test-controlled slow page: hold so the disabled window spans a macrotask.
+        await new Promise(resolve => state.messageResolvers.push(resolve));
       }
       if (state.failMessagesOnce.delete(args.filePath)) {
         throw new Error('Synthetic transient message-page failure');
@@ -159,6 +169,10 @@ const mockSource = `
     if (cmd === 'should_open_favorites') return false;
     if (cmd === 'get_autostart_status') return state.autostart;
     if (cmd === 'setup_autostart') {
+      if (state.blockAutostart) {
+        // Test-controlled slow toggle: hold so the disabled window spans a macrotask.
+        await new Promise(resolve => state.autostartResolvers.push(resolve));
+      }
       if (state.failAutostartOnce) {
         state.failAutostartOnce = false;
         throw new Error('Synthetic autostart failure');
@@ -167,6 +181,9 @@ const mockSource = `
       return '已设置开机自启';
     }
     if (cmd === 'remove_autostart') {
+      if (state.blockAutostart) {
+        await new Promise(resolve => state.autostartResolvers.push(resolve));
+      }
       state.autostart = false;
       return '已移除开机自启';
     }
@@ -183,12 +200,18 @@ const mockSource = `
       if (state.updateCheckError) throw new Error(state.updateCheckError);
       if (!state.updateSettings.github_repository) throw new Error('Synthetic missing repository');
       if (!state.updateResult) throw new Error('Synthetic update result not configured');
-      return {
+      const result = {
         ...state.updateResult,
         current_version: state.updateSettings.current_version,
         repository: state.updateSettings.github_repository,
         dismissed: state.updateSettings.dismissed_version === state.updateResult.latest_version,
       };
+      if (state.blockUpdateCheck) {
+        // Test-controlled slow check: hold the promise so the disabled window spans a
+        // macrotask, which is when Chromium actually moves focus off a disabled button.
+        await new Promise(resolve => state.updateCheckResolvers.push(resolve));
+      }
+      return result;
     }
     if (cmd === 'dismiss_update') {
       state.updateSettings.dismissed_version = args.version;
@@ -279,6 +302,39 @@ try {
   await c.waitFor(`document.querySelectorAll('.session-item.proj-item').length > 0`);
   await c.evaluate(`document.querySelector('.proj-selall').click()`);
   assert(await c.evaluate(`selectedIds.size`) === 2, 'Project select-all selects every session in that directory');
+
+  // Regression (code-review #2): toggling a project re-renders the list. The header is a
+  // non-focusable div, so focus must be restored to the same .proj-arrow button that held
+  // it; focusing the div would drop focus to <body> and break keyboard navigation.
+  const projArrowFocus = await c.evaluate(`(() => {
+    const header = document.querySelector('.proj-header');
+    const path = header.dataset.path;
+    const arrowOf = () => [...document.querySelectorAll('.proj-header')].find(h => h.dataset.path === path).querySelector('.proj-arrow');
+    const arrow = arrowOf();
+    arrow.focus();
+    const focusedBefore = document.activeElement === arrow;
+    const before = arrow.getAttribute('aria-expanded');
+    arrow.click();
+    const active = document.activeElement;
+    return { path, focusedBefore, before, after: arrowOf().getAttribute('aria-expanded'),
+      restoredToArrow: active === arrowOf(), notBody: active !== document.body,
+      isArrow: active.classList.contains('proj-arrow') };
+  })()`);
+  assert(projArrowFocus.focusedBefore === true, 'Project arrow holds keyboard focus before toggling');
+  assert(projArrowFocus.restoredToArrow && projArrowFocus.notBody && projArrowFocus.isArrow,
+    'Collapsing a project restores focus to its arrow button, not the non-focusable header div or body');
+  assert(projArrowFocus.before === 'true' && projArrowFocus.after === 'false', 'The focused arrow toggled the project closed');
+  const projArrowBack = await c.evaluate(`(() => {
+    const path = ${JSON.stringify(projArrowFocus.path)};
+    const arrowOf = () => [...document.querySelectorAll('.proj-header')].find(h => h.dataset.path === path).querySelector('.proj-arrow');
+    arrowOf().focus();
+    arrowOf().click();
+    const active = document.activeElement;
+    return { restored: active === arrowOf(), expanded: arrowOf().getAttribute('aria-expanded'), notBody: active !== document.body };
+  })()`);
+  assert(projArrowBack.restored && projArrowBack.notBody && projArrowBack.expanded === 'true',
+    'Re-expanding the project keeps focus on the same arrow button');
+
   await click('[data-filter="all"]');
   await c.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}))`);
   await c.waitFor(`selectedIds.size === 0`);
@@ -295,6 +351,22 @@ try {
   assert(await c.evaluate(`chatSnapshotLen`) === 205, 'Initial detail captures the backend snapshot length');
   assert(await c.evaluate(`chatSnapshotToken`) === ('snapshot:' + sessions[0].file_path), 'Initial detail captures the backend snapshot token');
   await c.screenshot('/tmp/csm-ui-detail.png');
+  // Regression: a failed slow load-more must not strand focus on <body>.
+  const loadMoreFocused = await c.evaluate(`(() => {
+    window.__mock.blockMessages = true;
+    window.__mock.messageResolvers.length = 0;
+    window.__mock.failMessagesOnce.add(${JSON.stringify(sessions[0].file_path)});
+    document.getElementById('load-more-btn').focus();
+    return document.activeElement.id === 'load-more-btn';
+  })()`);
+  assert(loadMoreFocused === true, 'The load-more button can take focus before a slow failed load');
+  await click('#load-more-btn');
+  await c.waitFor(`window.__mock.messageResolvers.length === 1`);
+  // Let the queued focus-drop task fire before releasing the slow failed load.
+  await c.evaluate(`new Promise(resolve => setTimeout(resolve, 30))`);
+  await c.evaluate(`(() => { window.__mock.blockMessages = false; window.__mock.messageResolvers.splice(0).forEach(resolve => resolve()); return true; })()`);
+  await c.waitFor(`!document.getElementById('load-more-btn').disabled && document.getElementById('toast').textContent.includes('加载更多失败')`);
+  assert(await c.evaluate(`document.activeElement === document.getElementById('load-more-btn')`), 'Focus returns to the load-more button after a slow failed load');
   await c.evaluate(`window.__mock.messages[${JSON.stringify(sessions[0].file_path)}].push({ role: 'assistant', text: 'Appended after initial snapshot', timestamp: '11/23 05:00' }); true`);
   await click('#load-more-btn');
   await c.waitFor(`chatMsgs.length === 205 && !chatHasMore`);
@@ -453,6 +525,21 @@ try {
   await click('#btn-autostart');
   await c.waitFor(`!autostartOn && !document.getElementById('btn-autostart').disabled`);
   assert(await c.evaluate(`window.__mock.calls.some(call => call.cmd === 'remove_autostart')`), 'Autostart toggle updates disabled state after confirmed system status');
+  // Regression: disabling the focused autostart button must not strand focus on <body>.
+  const autostartFocused = await c.evaluate(`(() => {
+    window.__mock.blockAutostart = true;
+    window.__mock.autostartResolvers.length = 0;
+    document.getElementById('btn-autostart').focus();
+    return document.activeElement.id === 'btn-autostart';
+  })()`);
+  assert(autostartFocused === true, 'The autostart button can take focus before a slow toggle');
+  await click('#btn-autostart');
+  await c.waitFor(`window.__mock.autostartResolvers.length === 1`);
+  // Let the queued focus-drop task fire before releasing the slow toggle.
+  await c.evaluate(`new Promise(resolve => setTimeout(resolve, 30))`);
+  await c.evaluate(`(() => { window.__mock.blockAutostart = false; window.__mock.autostartResolvers.splice(0).forEach(resolve => resolve()); return true; })()`);
+  await c.waitFor(`!document.getElementById('btn-autostart').disabled`);
+  assert(await c.evaluate(`document.activeElement === document.getElementById('btn-autostart')`), 'Focus returns to the autostart button after a slow toggle');
 
   await click('#btn-update');
   await c.waitFor(`!document.getElementById('update-modal').hidden && document.getElementById('update-current-version').textContent === '0.1.0'`);
@@ -471,6 +558,33 @@ try {
   await click('#update-save');
   await c.waitFor(`window.__mock.updateSettings.github_repository === 'example-owner/session-manager'`);
   assert(await c.evaluate(`window.__mock.calls.filter(call => call.cmd === 'save_update_settings').at(-1).args.autoCheck`) === false, 'Update settings persist the automatic-check switch through IPC');
+  // Regression: disabling the focused "save and check" button must not drop focus out of
+  // the dialog. The bug only shows when the disable spans a macrotask (a real network
+  // check), so hold a slow check, then inspect focus and release it.
+  const focusBeforeCheck = await c.evaluate(`(() => {
+    window.__mock.blockUpdateCheck = true;
+    window.__mock.updateCheckResolvers.length = 0;
+    const btn = document.getElementById('update-check-now');
+    btn.focus();
+    return document.activeElement === btn;
+  })()`);
+  assert(focusBeforeCheck === true, 'The update-check button can take focus before a slow check');
+  await click('#update-check-now');
+  await c.waitFor(`window.__mock.updateCheckResolvers.length === 1`);
+  // Let any queued focus-drop task fire: Chromium moves focus off a disabled button on a
+  // later task, not synchronously, so a timer yields past it and we observe the real state.
+  await c.evaluate(`new Promise(resolve => setTimeout(resolve, 30))`);
+  const focusDuringCheck = await c.evaluate(`(() => {
+    const modal = document.getElementById('update-modal');
+    const active = document.activeElement;
+    return { inModal: modal.contains(active), isBody: active === document.body,
+      id: active.id, disabled: Boolean(active.disabled) };
+  })()`);
+  assert(focusDuringCheck.inModal && !focusDuringCheck.isBody && !focusDuringCheck.disabled,
+    'Disabling the focused update-check button keeps focus on an enabled control inside the dialog (not the disabled button or <body>)');
+  await c.evaluate(`(() => { window.__mock.blockUpdateCheck = false; window.__mock.updateCheckResolvers.splice(0).forEach(resolve => resolve()); return true; })()`);
+  await c.waitFor(`!document.getElementById('update-check-now').disabled`);
+  assert(await c.evaluate(`document.activeElement === document.getElementById('update-check-now')`), 'Focus returns to the update-check button after the check completes');
   await click('#update-check-now');
   await c.waitFor(`!document.getElementById('update-banner').hidden && document.getElementById('update-banner-title').textContent.includes('9.9.9')`);
   assert(await c.evaluate(`document.querySelector('#update-banner img') === null && !window.__xss`), 'Release names render as text rather than remote HTML');
