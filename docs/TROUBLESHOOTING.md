@@ -165,7 +165,7 @@ Windows：%LOCALAPPDATA%\com.claude.sessionmanager\session-metadata-v1.json
 - macOS 6.5 秒负向错误 toast 未完成视觉验收。
 - macOS 桌面/iCloud 副本存在 strict-codesign detritus；从 `/Applications` 使用。
 - macOS 恢复 IPC 仍为同步主线程路径，自动化期间可能阻塞 UI。
-- Windows x64、MSI、Explorer、自启动真实切换、原生标签聚焦和真实 `.ps1` Provider 完整恢复未覆盖。
+- Windows x64、MSI、Explorer、自启动真实切换和原生标签聚焦未覆盖；合成 `.ps1` Provider 已做独立 Release 恢复验证，但不替代官方账号 CLI 完整 TUI 验收。
 - Windows 已运行会话会阻止重复，但不能聚焦原标签。
 - 当前没有 Developer ID / Apple 公证或 Authenticode 发布流程。
 - GitHub 更新仍需真实公开仓库的只读验收；mock 不能证明某个未来仓库配置正确。

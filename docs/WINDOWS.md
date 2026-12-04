@@ -18,9 +18,10 @@
 | 文件管理器 | `explorer.exe /select,<canonical-path>` | 尚未实机验收 |
 | 登录自启动 | 当前用户 HKCU Run | 尚未实机切换验收，只启动管理器 |
 | 安装包 | 当前用户 NSIS | ARM64 更新、卸载、干净重装和安装路径 GUI 已有记录 |
-| GitHub 更新 | 共享 Rust 更新模块 + 前端面板 | 新源码仅完成 Rust/前端 mock；尚未做新 Windows 构建或真实 GitHub 验收 |
+| GitHub 更新 | 共享 Rust 更新模块 + 前端面板 | 当前源码 Windows Release 构建及真实公开网络验收通过：同版本、高版本横幅、忽略/手动重看共 5 次检查；未下载附件或打开浏览器 |
+| 只读 Git 面板 | 共享 git2 + vendored libgit2；本机仓库只读 | 当前源码 Windows Release 为 174 项通过（全量日志中 Git 59 项），严格 Clippy、独立 EXE 静态链接及真实 WebView2 三交叉场景通过；见 [VALIDATION.md](VALIDATION.md) |
 
-已有安装版结果属于先前构建，不能自动继承给加入更新功能后的未来二进制。
+已有安装版结果属于先前构建，不能自动继承给当前源码或之后的新二进制。
 
 ## 2. 环境与运行时
 
@@ -28,11 +29,12 @@
 
 1. stable Rust MSVC（仅源码构建需要）。
 2. Visual Studio C++ 工作负载与 Windows SDK（仅源码构建需要）。
-3. WebView2 Runtime。
-4. Windows Terminal，`wt.exe` 应用执行别名可用。
-5. Windows PowerShell `powershell.exe`，当前不是自动改用 `pwsh`。
-6. 原生 Windows Claude Code / Codex CLI，按官方流程安装和登录。
-7. CLI 需要时自动发现 Node；可用 `CSM_NODE_CLI` 指定绝对路径。
+3. CMake 在 `PATH` 中（仅源码构建需要，用于 `libgit2-sys` vendored 构建）。
+4. WebView2 Runtime。
+5. Windows Terminal，`wt.exe` 应用执行别名可用。
+6. Windows PowerShell `powershell.exe`，当前不是自动改用 `pwsh`。
+7. 原生 Windows Claude Code / Codex CLI，按官方流程安装和登录。
+8. CLI 需要时自动发现 Node；可用 `CSM_NODE_CLI` 指定绝对路径。
 
 人工诊断：
 
@@ -56,13 +58,13 @@ codex --version
 | SmartScreen 显示未知发布者 | 当前没有 Authenticode 签名；确认来源和文件名后，由用户决定是否进行“更多信息 → 仍要运行”的单次确认 |
 | 安装位置或会话目录属于其他用户 | 以安装旧版和登录 CLI 的同一用户运行，不使用管理员身份跨用户读取 |
 | Provider 列表为空 | 确认原生 Windows CLI 已登录，并检查 `%USERPROFILE%\.claude`、`%USERPROFILE%\.codex` 及自定义目录 |
-| `.ps1` 启动策略问题 | 不执行全局 `Set-ExecutionPolicy Unrestricted`；当前实现只使用本次进程的 `Process` 作用域，真实 `.ps1` 完整恢复仍未验收 |
+| `.ps1` 启动策略问题 | 不执行全局 `Set-ExecutionPolicy Unrestricted`；当前实现只使用本次进程的 `Process` 作用域，合成 `.ps1` Provider 的独立 Release 恢复已实测 |
 
 不要通过关闭 SmartScreen、Defender、防火墙或添加排除项处理安装问题。WebView2 与 Windows Terminal 的官方安装入口集中在 [INSTALL.md](INSTALL.md#31-检查运行组件)。
 
 应用内部不解析 `where.exe` 文本，而是直接遍历 PATH/PATHEXT 和用户安装目录，避免控制台代码页破坏 Unicode 路径。PATH 之外还会检查常见 Node、npm、Volta、Bun、Cargo、asdf、mise、pnpm、WinGet Links 等当前用户位置。
 
-支持 `.exe`、`.cmd`、`.bat`、`.ps1` 等可执行形态。`.ps1` 只在本次恢复 PowerShell 进程内使用 `Process` 作用域执行策略；真实 `.ps1` Provider 的完整恢复仍未验收。shell 函数或别名不等于应用可定位的可执行文件。
+支持 `.exe`、`.cmd`、`.bat`、`.ps1` 等可执行形态。`.ps1` 只在本次恢复 PowerShell 进程内使用 `Process` 作用域执行策略；最终独立 Release 已验证无 Node 子进程的合成 `.ps1` Provider，官方账号 CLI 完整 TUI 与安装版新二进制仍未覆盖。shell 函数或别名不等于应用可定位的可执行文件。
 
 ## 3. 数据、缓存、更新与日志
 
@@ -75,9 +77,9 @@ Codex 配置：%USERPROFILE%\.codex\
 日志：%LOCALAPPDATA%\Claude Session Manager\Logs\launch.log
 ```
 
-仍支持 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`CSM_CLAUDE_CLI`、`CSM_CODEX_CLI`、`CSM_NODE_CLI`、`CSM_CACHE_DIR` 和 `CSM_DEBUG_LOG`。路径按实际用户环境解析，不写死某个验收机器用户名。
+仍支持 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`CSM_CLAUDE_CLI`、`CSM_CODEX_CLI`、`CSM_NODE_CLI`、`CSM_CACHE_DIR`、`CSM_DEBUG_LOG` 和 `CSM_UPDATE_CONFIG_DIR`。路径按实际用户环境解析，不写死某个验收机器用户名。更新设置的覆盖值是独立目录，应用在其中读写 `update-settings.json`；Windows `dirs` 通过 Known Folder 获取 Roaming 路径，隔离测试不能只修改 `APPDATA`。
 
-更新面板只保存公开仓库和检查偏好，不需要 GitHub Token。更新检查尚未在该平台的新构建中实测；不能由 macOS 前端 mock 推导为 Windows 安装版已通过。
+更新面板只保存公开仓库和检查偏好，不需要 GitHub Token。当前独立 Windows Release 已完成真实公开网络检查，覆盖同版本、高版本横幅和忽略/重看；该结果仍不能推导为 Windows 安装版已更新或通过完整安装验收。
 
 ## 4. Windows Terminal 单窗多标签
 
@@ -177,7 +179,37 @@ Windows 隔离 GUI 测试必须：
 
 运行入口见 [../smoke-tests/windows/README.md](../smoke-tests/windows/README.md)。
 
-## 9. 扩大支持声明前的门槛
+## 9. 当前源码真实 Terminal/daemon 验收（2026-12-01）
+
+当前产品源码已重新构建独立 Windows Release，并完成真实 WebView2、Windows Terminal、UIA 和隔离 daemon 全套测试。EXE 为 **15,507,456 字节**、0.1.1、ARM64，run ID 为 `CSM-WIN-1796135967190-8437e8`。
+
+- 4 次成功启动调用均稳定核实 1000 ms，覆盖 5 个交互 Provider 和三个并存原生窗口；Claude 双标签、同 UUID 并发单标签、Codex 单标签及 Codex 重开分别保留 UIA/PNG 证据。
+- 8 路同 UUID、不同文件身份并发只启动 1 个 Provider 和 1 个 owned 标签；失效 cwd、立即退出、Trust 未启动均未误报成功。
+- CLI 来源 daemon 允许关闭后重开，VS Code 来源保持保守拦截；重开 Provider PID 更新。
+- 测试显式使用 `CSM_UPDATE_CONFIG_DIR`，真实后端读回 `auto_check=false` 哨兵，0 次显式更新/发布页 IPC，设置字节不变。
+- 六张截图已逐张查看；owned 标签与 Provider 最终均为 0，VM 临时根目录已删除。
+
+独立 postflight 另暴露一个证据边界：Parallels 命令通道可产生短暂的 `WindowsTerminal.exe -Embedding` 进程，最初记录的 PID 不能证明持久用户 Terminal 身份不变。没有按 PID/名称停止 WindowsTerminal，也没有调用父窗口 Close；初始 postflight 失败未改写为通过。
+
+完整结果和失败过程见交付目录 `backup/csm-deep-audit-20261201/windows-terminal-current-20261201/`。该结果仍属于独立 EXE 与合成 Provider，不覆盖安装版、官方 CLI 完整 TUI 或真实账号。
+
+### 持久 Terminal UIA 基线补验（2026-12-01）
+
+新一轮完整套件 run ID 为 `CSM-WIN-1796140214193-c97f46`。不再以 Parallels 可能短暂创建的 Terminal PID 为基线：外层 PowerShell 从 `GetConsoleWindow()` 取得 console，再用 `GetAncestor(..., GA_ROOTOWNER)` 得到当前执行通道的 Terminal 顶层 HWND；该值经 `CSM_TEST_EXCLUDE_TERMINAL_HWND` 传给没有继承 console 的 Node 子进程。`terminal-baseline.ps1` 在 App 启动前与全部 owned 清理后，对其余 Terminal 窗口记录 HWND、PID、启动时间、可执行路径、离屏状态、标签数量及排序后的 Runtime ID，不读取或输出既有标签标题。
+
+本轮两次基线均确认 `exclusion_source=environment`、`excluded_terminal_window=true`，排除的 HWND 与 `runner-harness.json` 一致；`external_windows` 前后完全一致且均为空，得到 `EXTERNAL_TERMINAL_UIA_BASELINE_OK windows=0`。完整 GUI/Terminal/daemon 套件、六张截图查看、独立证据复核和 owned 清理均再次通过；最终 EXE 为 15,507,456 字节、0.1.1、PE machine `0xAA64`，新 VM 临时根目录已删除。
+
+这里的 0 表示两次捕获时均不存在非执行通道的 Terminal 顶层 UIA 窗口，因而本次没有可遗留的外部 UIA 窗口或标签身份变化；它不证明纯后台进程、其他终端程序或捕获间隔内短暂外部窗口的情况，也不把上一轮失败改写为通过。证据位于 `backup/csm-deep-audit-20261201/windows-terminal-uia-baseline-20261201/`。
+
+### 真实 `.ps1` Provider 修复与最终复验（2026-12-02）
+
+旧实现遗漏了一类真实进程形态：`.ps1` 可以持续运行在 owned `powershell.exe -EncodedCommand` 内而不派生 Node 子进程。修复前 run `CSM-WIN-1796143127604-5840e9` 已证明 Provider、精确 argv/cwd/config、Process `Bypass` 和 owned Terminal 标签都存在，应用却误报 `0/1`。当前实现严格解析本应用生成的完整 PowerShell 包装，核对 Provider、`.ps1` 路径与精确恢复参数；不会把任意编码命令中的 UUID 子串当作身份，也不会让 recorded PID 的无明文 UUID 后备接受另一个编码会话。
+
+Windows Clippy 修正后的最终 EXE 为 **15,521,792 字节**、0.1.1、ARM64。新 PS1 run `CSM-WIN-1796145917677-07216b` 得到 `opened=1`、无 Node 子进程、稳定核实 1000 ms、owned 标签剩余 0 和外部 UIA 基线不变；新完整 run `CSM-WIN-1796146172129-1e402e` 重跑完整 WebView2／Terminal／daemon 套件，6 个 owned 标签与 owned Provider 剩余均为 0，更新设置不变且外部 UIA 基线一致。最终 Windows Release 为 **174 通过 / 0 失败 / 8 ignored**，严格 Clippy 通过；PS1 与完整套件共七张截图均已逐张查看并独立复核。15,523,328 字节二进制的旧结果保存在 `after-pre-clippy/` 与 `full-after-pre-clippy/`，不冒充最终二进制覆盖。
+
+证据位于 `backup/csm-deep-audit-20261201/windows-ps1-provider-20261202/`。主机复核后，受限清理删除 VM 测试根及路径映射错误产生的 17 文件副本，最终 postflight 为两个目标均不存在、owned 标签 0；未停止或回滚 VM。该结果使用合成 `.ps1` Provider，不覆盖官方账号完整 TUI、安装版新二进制或其他未实测平台。
+
+## 10. 扩大支持声明前的门槛
 
 1. 对加入更新功能的新 Windows 构建重新运行普通测试、NSIS 与真实 WebView2/Terminal 验收。
 2. 用真实公开 GitHub 仓库分别验证同版本和更高版本，只读检查，不必下载或安装。

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod git;
 mod provider_cli;
 mod provider_process;
 mod update_checker;
@@ -59,6 +60,26 @@ fn default_session_kind() -> String {
 
 fn default_message_count_loaded() -> bool {
     true
+}
+
+const MAX_NAMED_BATCHES: usize = 20;
+const MAX_BATCH_SESSIONS: usize = 500;
+const MAX_BATCH_STORE_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SavedSessionBatch {
+    id: String,
+    name: String,
+    saved_at_ts: i64,
+    sessions: Vec<SessionInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct SessionBatchStore {
+    #[serde(default)]
+    last_batch: Option<SavedSessionBatch>,
+    #[serde(default)]
+    named_batches: Vec<SavedSessionBatch>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -455,6 +476,10 @@ fn favorites_path() -> PathBuf {
     claude_dir().join("favorites.json")
 }
 
+fn session_batches_path() -> PathBuf {
+    claude_dir().join("session-batches.json")
+}
+
 fn read_favorites() -> Result<HashSet<String>, String> {
     let path = favorites_path();
     match std::fs::read_to_string(&path) {
@@ -476,21 +501,20 @@ fn load_favorites() -> HashSet<String> {
     })
 }
 
-struct FavoritesLock(std::fs::File);
+struct MetadataLock(std::fs::File);
 
-impl Drop for FavoritesLock {
+impl Drop for MetadataLock {
     fn drop(&mut self) {
         let _ = std::fs::File::unlock(&self.0);
     }
 }
 
-fn lock_favorites() -> Result<FavoritesLock, String> {
-    let path = favorites_path();
+fn lock_metadata_file(path: &Path, lock_name: &str, label: &str) -> Result<MetadataLock, String> {
     let parent = path
         .parent()
-        .ok_or_else(|| "收藏文件路径缺少父目录".to_string())?;
+        .ok_or_else(|| format!("{label}文件路径缺少父目录"))?;
     std::fs::create_dir_all(parent)
-        .map_err(|error| format!("创建收藏目录 {} 失败: {error}", parent.display()))?;
+        .map_err(|error| format!("创建{label}目录 {} 失败: {error}", parent.display()))?;
     let mut options = std::fs::OpenOptions::new();
     options.create(true).read(true).write(true);
     #[cfg(unix)]
@@ -499,13 +523,17 @@ fn lock_favorites() -> Result<FavoritesLock, String> {
         options.mode(0o600);
     }
     // Keep this inode permanently. Removing a lock file after each mutation would
-    // allow two processes to lock different inodes for the same favorites path.
+    // allow two processes to lock different inodes for the same metadata path.
     let file = options
-        .open(parent.join("favorites.lock"))
-        .map_err(|error| format!("打开收藏锁文件失败: {error}"))?;
+        .open(parent.join(lock_name))
+        .map_err(|error| format!("打开{label}锁文件失败: {error}"))?;
     file.lock()
-        .map_err(|error| format!("锁定收藏文件失败: {error}"))?;
-    Ok(FavoritesLock(file))
+        .map_err(|error| format!("锁定{label}文件失败: {error}"))?;
+    Ok(MetadataLock(file))
+}
+
+fn lock_favorites() -> Result<MetadataLock, String> {
+    lock_metadata_file(&favorites_path(), "favorites.lock", "收藏")
 }
 
 struct UniqueTemporaryFile {
@@ -529,6 +557,174 @@ fn save_favorites_unlocked(favs: &HashSet<String>) -> Result<(), String> {
     let path = favorites_path();
     write_file_atomically(&path, json.as_bytes())
         .map_err(|error| format!("保存收藏文件 {} 失败: {error}", path.display()))
+}
+
+fn read_session_batches_from(path: &Path) -> Result<SessionBatchStore, String> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(SessionBatchStore::default());
+        }
+        Err(error) => return Err(format!("读取批次文件 {} 失败: {error}", path.display())),
+    };
+    // Bound the reader itself, not just the completed allocation. Startup must
+    // never buffer an arbitrarily large metadata file before rejecting it.
+    let mut bytes = Vec::new();
+    file.take(MAX_BATCH_STORE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("读取批次文件 {} 失败: {error}", path.display()))?;
+    if bytes.len() > MAX_BATCH_STORE_BYTES {
+        return Err(format!(
+            "批次文件 {} 过大（超过 {} 字节），未覆盖原文件",
+            path.display(),
+            MAX_BATCH_STORE_BYTES
+        ));
+    }
+    serde_json::from_slice::<SessionBatchStore>(&bytes)
+        .map_err(|error| format!("解析批次文件 {} 失败: {error}", path.display()))
+}
+
+fn save_session_batches_to(path: &Path, store: &SessionBatchStore) -> Result<(), String> {
+    let json =
+        serde_json::to_vec_pretty(store).map_err(|error| format!("序列化批次失败: {error}"))?;
+    if json.len() > MAX_BATCH_STORE_BYTES {
+        return Err(format!(
+            "批次数据过大（{} 字节），超过 {} 字节上限；请减少命名批次或会话数量",
+            json.len(),
+            MAX_BATCH_STORE_BYTES
+        ));
+    }
+    write_file_atomically(path, &json)
+        .map_err(|error| format!("保存批次文件 {} 失败: {error}", path.display()))
+}
+
+fn normalize_batch_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("批次名称不能为空".into());
+    }
+    if name.chars().count() > 80 {
+        return Err("批次名称最多 80 个字符".into());
+    }
+    if name.chars().any(char::is_control) {
+        return Err("批次名称不能包含控制字符".into());
+    }
+    Ok(name.to_string())
+}
+
+fn normalize_batch_sessions(sessions: Vec<SessionInfo>) -> Result<Vec<SessionInfo>, String> {
+    if sessions.is_empty() {
+        return Err("批次中至少需要一个会话".into());
+    }
+    if sessions.len() > MAX_BATCH_SESSIONS {
+        return Err(format!("单个批次最多保存 {MAX_BATCH_SESSIONS} 个会话"));
+    }
+    let mut seen = HashSet::new();
+    let mut batch_provider = None;
+    let mut normalized = Vec::new();
+    for mut session in sessions {
+        let provider = Provider::parse(Some(session.provider.as_str()))?;
+        if batch_provider.is_some_and(|current| current != provider) {
+            return Err("一个批次只能包含同一类型（Claude 或 Codex）的会话".into());
+        }
+        batch_provider = Some(provider);
+        if !is_valid_uuid(&session.session_id) {
+            return Err(format!("批次中包含无效会话 ID: {}", session.session_id));
+        }
+        if session.file_path.trim().is_empty() {
+            return Err("批次中包含缺少会话文件路径的会话".into());
+        }
+        if session.file_path.contains(['\n', '\r']) || session.project_path.contains(['\n', '\r']) {
+            return Err("批次中的会话路径不能包含换行符".into());
+        }
+        if !seen.insert((
+            provider.as_str(),
+            session.session_id.clone(),
+            session.file_path.clone(),
+        )) {
+            continue;
+        }
+        session.provider = provider.as_str().to_string();
+        normalized.push(session);
+    }
+    if normalized.is_empty() {
+        return Err("批次中没有可保存的唯一会话".into());
+    }
+    Ok(normalized)
+}
+
+fn new_batch_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    format!("batch-{nanos}-{}", std::process::id())
+}
+
+fn record_last_batch_in(
+    path: &Path,
+    sessions: Vec<SessionInfo>,
+) -> Result<SessionBatchStore, String> {
+    let sessions = normalize_batch_sessions(sessions)?;
+    let _lock = lock_metadata_file(path, "session-batches.lock", "批次")?;
+    let mut store = read_session_batches_from(path)?;
+    store.last_batch = Some(SavedSessionBatch {
+        id: new_batch_id(),
+        name: "上次批次".into(),
+        saved_at_ts: Utc::now().timestamp(),
+        sessions,
+    });
+    save_session_batches_to(path, &store)?;
+    Ok(store)
+}
+
+fn save_named_batch_in(
+    path: &Path,
+    name: &str,
+    sessions: Vec<SessionInfo>,
+) -> Result<SessionBatchStore, String> {
+    let name = normalize_batch_name(name)?;
+    let sessions = normalize_batch_sessions(sessions)?;
+    let _lock = lock_metadata_file(path, "session-batches.lock", "批次")?;
+    let mut store = read_session_batches_from(path)?;
+    let saved_at_ts = Utc::now().timestamp();
+    if let Some(existing) = store
+        .named_batches
+        .iter_mut()
+        .find(|batch| batch.name == name)
+    {
+        existing.saved_at_ts = saved_at_ts;
+        existing.sessions = sessions;
+    } else {
+        if store.named_batches.len() >= MAX_NAMED_BATCHES {
+            return Err(format!(
+                "最多保存 {MAX_NAMED_BATCHES} 个命名批次；请先删除旧批次"
+            ));
+        }
+        store.named_batches.push(SavedSessionBatch {
+            id: new_batch_id(),
+            name,
+            saved_at_ts,
+            sessions,
+        });
+    }
+    store
+        .named_batches
+        .sort_by_key(|batch| std::cmp::Reverse(batch.saved_at_ts));
+    save_session_batches_to(path, &store)?;
+    Ok(store)
+}
+
+fn delete_named_batch_in(path: &Path, id: &str) -> Result<SessionBatchStore, String> {
+    let _lock = lock_metadata_file(path, "session-batches.lock", "批次")?;
+    let mut store = read_session_batches_from(path)?;
+    let previous_len = store.named_batches.len();
+    store.named_batches.retain(|batch| batch.id != id);
+    if store.named_batches.len() == previous_len {
+        return Err("未找到要删除的命名批次".into());
+    }
+    save_session_batches_to(path, &store)?;
+    Ok(store)
 }
 
 // ─── Load custom names from ~/.claude/sessions/*.json ─────────────────────────
@@ -2661,6 +2857,29 @@ fn toggle_favorite(session_id: String, provider: Option<String>) -> Result<bool,
     Ok(now_fav)
 }
 
+#[tauri::command]
+fn get_session_batches() -> Result<SessionBatchStore, String> {
+    read_session_batches_from(&session_batches_path())
+}
+
+#[tauri::command]
+fn record_session_batch(sessions: Vec<SessionInfo>) -> Result<SessionBatchStore, String> {
+    record_last_batch_in(&session_batches_path(), sessions)
+}
+
+#[tauri::command]
+fn save_named_session_batch(
+    name: String,
+    sessions: Vec<SessionInfo>,
+) -> Result<SessionBatchStore, String> {
+    save_named_batch_in(&session_batches_path(), &name, sessions)
+}
+
+#[tauri::command]
+fn delete_named_session_batch(id: String) -> Result<SessionBatchStore, String> {
+    delete_named_batch_in(&session_batches_path(), &id)
+}
+
 #[cfg(target_os = "macos")]
 fn running_session_token(
     provider: Provider,
@@ -2744,6 +2963,30 @@ struct MacTerminalLaunch {
     provider: Provider,
     session_id: String,
     command: String,
+    cwd: PathBuf,
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn paths_equivalent(expected: &Path, actual: &Path) -> bool {
+    if expected == actual {
+        return true;
+    }
+    // `/tmp` and `/private/tmp` are the same directory on macOS. Compare the
+    // resolved forms so a legitimate launch is not rejected for spelling.
+    match (
+        std::fs::canonicalize(expected),
+        std::fs::canonicalize(actual),
+    ) {
+        (Ok(expected), Ok(actual)) => expected == actual,
+        _ => false,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn process_cwd_matches(process: &sysinfo::Process, expected: &Path) -> bool {
+    process
+        .cwd()
+        .is_some_and(|actual| paths_equivalent(expected, actual))
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -2787,19 +3030,33 @@ fn wait_for_provider_launches(
     loop {
         let system = sysinfo::System::new_all();
         let process_ttys = terminal_process_ttys();
-        let confirmed = launches
-            .iter()
-            .zip(expected_ttys)
-            .filter(|(launch, expected_tty)| {
-                system.processes().values().any(|process| {
-                    provider_process::process_matches_resume(
-                        process,
-                        launch.provider,
-                        &launch.session_id,
-                    ) && process_tty(process, &process_ttys).as_ref() == Some(*expected_tty)
-                })
-            })
-            .count();
+        let mut confirmed = 0usize;
+        let mut cwd_mismatch: Option<(PathBuf, Option<PathBuf>)> = None;
+        for (launch, expected_tty) in launches.iter().zip(expected_ttys) {
+            let mut matching = Vec::new();
+            for process in system.processes().values() {
+                if provider_process::process_matches_resume(
+                    process,
+                    launch.provider,
+                    &launch.session_id,
+                ) && process_tty(process, &process_ttys).as_ref() == Some(expected_tty)
+                {
+                    matching.push(process);
+                }
+            }
+            // A wrapper may change its own directory before starting the real
+            // CLI; one correctly placed process is enough to confirm the launch.
+            if matching
+                .iter()
+                .any(|process| process_cwd_matches(process, &launch.cwd))
+            {
+                confirmed += 1;
+            } else if cwd_mismatch.is_none() {
+                if let Some(process) = matching.first() {
+                    cwd_mismatch = Some((launch.cwd.clone(), process.cwd().map(Path::to_path_buf)));
+                }
+            }
+        }
         let now = std::time::Instant::now();
         if macos_stable_launch_confirmed(&mut stable_since, confirmed, launches.len(), now) {
             debug_log(&format!(
@@ -2810,6 +3067,16 @@ fn wait_for_provider_launches(
             return Ok(());
         }
         if now >= deadline {
+            if let Some((expected_cwd, actual_cwd)) = cwd_mismatch {
+                return Err(format!(
+                    "Terminal 已创建标签页，但只核实到 {confirmed}/{} 个会话进程位于项目目录。至少一个进程的工作目录不一致：预期 {}，实际 {}。命令可能被新 shell 的启动提示截断；未报告打开成功。已打开内容会保留，未执行自动清理",
+                    launches.len(),
+                    expected_cwd.display(),
+                    actual_cwd
+                        .map(|path| path.display().to_string())
+                        .unwrap_or_else(|| "无法读取".into()),
+                ));
+            }
             return Err(unconfirmed_launch_error(launches.len(), confirmed));
         }
         std::thread::sleep(std::time::Duration::from_millis(500));
@@ -2824,6 +3091,7 @@ fn open_stopped_session(
     file_path: &str,
     _title: Option<String>,
 ) -> Result<String, String> {
+    let validated = validate_session_launch(provider, session_id, project_path, file_path)?;
     let command = session_launch_command_for(provider, session_id, project_path, file_path)?;
     require_accessibility_permission()?;
     let script = build_terminal_single_script(&command);
@@ -2838,6 +3106,7 @@ fn open_stopped_session(
         provider,
         session_id: session_id.to_string(),
         command,
+        cwd: validated.cwd,
     };
     wait_for_provider_launches(&[launch], &[metadata.tty])?;
     Ok("opened".into())
@@ -3664,9 +3933,31 @@ fn valid_terminal_batch_result(result: &str, opened: usize) -> bool {
 }
 
 #[derive(Debug, Serialize)]
+struct TerminalBatchItem {
+    session_id: String,
+    provider: String,
+    file_path: String,
+    title: String,
+    project_path: String,
+    status: String,
+    reason: String,
+}
+
+#[derive(Debug, Serialize)]
+struct TerminalBatchPreview {
+    items: Vec<TerminalBatchItem>,
+    ready: usize,
+    already_running: usize,
+    invalid: usize,
+    platform_warning: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
 struct TerminalBatchResult {
     opened: usize,
     already_running: usize,
+    duplicates: usize,
+    items: Vec<TerminalBatchItem>,
 }
 
 #[cfg(target_os = "macos")]
@@ -3684,11 +3975,13 @@ fn prepare_platform_launch(
     file_path: &str,
     _title: &str,
 ) -> Result<PlatformLaunch, String> {
+    let validated = validate_session_launch(provider, session_id, project_path, file_path)?;
     let command = session_launch_command_for(provider, session_id, project_path, file_path)?;
     Ok(MacTerminalLaunch {
         provider,
         session_id: session_id.to_string(),
         command,
+        cwd: validated.cwd,
     })
 }
 
@@ -3713,6 +4006,125 @@ fn prepare_platform_launch(
     _title: &str,
 ) -> Result<PlatformLaunch, String> {
     Err("当前构建只支持 macOS 和 Windows".into())
+}
+
+fn terminal_batch_platform_warning() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        if !accessibility_permission_granted(false) {
+            return Some(
+                "macOS 尚未授予 Claude Session Manager 辅助功能权限。点击“打开”后系统会提示授权；授权完成前不会创建 Terminal 标签页。"
+                    .into(),
+            );
+        }
+    }
+    None
+}
+
+fn terminal_batch_item(
+    provider: Provider,
+    session: &SessionInfo,
+    status: &str,
+    reason: String,
+) -> TerminalBatchItem {
+    TerminalBatchItem {
+        session_id: session.session_id.clone(),
+        provider: provider.as_str().to_string(),
+        file_path: session.file_path.clone(),
+        title: session.title.clone(),
+        project_path: session.project_path.clone(),
+        status: status.to_string(),
+        reason,
+    }
+}
+
+fn preview_terminal_batch_blocking(
+    sessions: Vec<SessionInfo>,
+) -> Result<TerminalBatchPreview, String> {
+    let mut items = Vec::new();
+    let mut ready = 0usize;
+    let mut already_running = 0usize;
+    let mut invalid = 0usize;
+
+    for session in sessions {
+        let provider = match Provider::parse(Some(session.provider.as_str())) {
+            Ok(provider) => provider,
+            Err(error) => {
+                invalid += 1;
+                items.push(TerminalBatchItem {
+                    session_id: session.session_id.clone(),
+                    provider: session.provider.clone(),
+                    file_path: session.file_path.clone(),
+                    title: session.title.clone(),
+                    project_path: session.project_path.clone(),
+                    status: "invalid".into(),
+                    reason: error,
+                });
+                continue;
+            }
+        };
+        // Preview every full provider + UUID + file identity. A UUID-only key
+        // must not hide a valid later file behind an unreadable earlier one.
+        match running_session_token(
+            provider,
+            &session.session_id,
+            &session.file_path,
+            &session.source,
+        ) {
+            Ok(Some(_)) => {
+                already_running += 1;
+                items.push(terminal_batch_item(
+                    provider,
+                    &session,
+                    "running",
+                    "会话已经在运行；本次会保留原标签页并跳过。".into(),
+                ));
+            }
+            Ok(None) => match prepare_platform_launch(
+                provider,
+                &session.session_id,
+                &session.project_path,
+                &session.file_path,
+                &session.title,
+            ) {
+                Ok(_) => {
+                    ready += 1;
+                    items.push(terminal_batch_item(
+                        provider,
+                        &session,
+                        "ready",
+                        String::new(),
+                    ));
+                }
+                Err(error) => {
+                    invalid += 1;
+                    items.push(terminal_batch_item(provider, &session, "invalid", error));
+                }
+            },
+            Err(error) => {
+                invalid += 1;
+                items.push(terminal_batch_item(
+                    provider,
+                    &session,
+                    "invalid",
+                    format!("无法检查会话运行状态: {error}"),
+                ));
+            }
+        }
+    }
+
+    let platform_warning = if ready > 0 {
+        terminal_batch_platform_warning()
+    } else {
+        None
+    };
+    Ok(TerminalBatchPreview {
+        items,
+        ready,
+        already_running,
+        invalid,
+        platform_warning,
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -3750,61 +4162,133 @@ fn launch_terminal_batch(_launches: &[PlatformLaunch]) -> Result<(), String> {
 fn open_sessions_terminal_blocking(
     sessions: Vec<SessionInfo>,
 ) -> Result<TerminalBatchResult, String> {
-    let mut seen = HashSet::new();
-    let mut unique_sessions = Vec::new();
+    open_sessions_terminal_blocking_with_launcher(sessions, launch_terminal_batch)
+}
+
+fn open_sessions_terminal_blocking_with_launcher<F>(
+    sessions: Vec<SessionInfo>,
+    launch: F,
+) -> Result<TerminalBatchResult, String>
+where
+    F: FnOnce(&[PlatformLaunch]) -> Result<(), String>,
+{
+    let mut parsed_sessions = Vec::new();
     for session in sessions {
         let provider = Provider::parse(Some(session.provider.as_str()))?;
         let key = session_launch_key(provider, &session.session_id);
-        if seen.insert(key) {
-            unique_sessions.push((provider, session));
-        }
+        parsed_sessions.push((provider, session, key));
     }
 
     #[cfg(target_os = "windows")]
-    let _launch_guards = SessionLaunchGuards::acquire(seen.iter().cloned().collect());
+    let _launch_guards = SessionLaunchGuards::acquire(
+        parsed_sessions
+            .iter()
+            .map(|(_, _, key)| key.clone())
+            .collect(),
+    );
+    let mut seen = HashSet::new();
     let mut launches = Vec::new();
+    let mut items = Vec::new();
+    let mut deferred_errors = Vec::new();
     let mut already_running = 0usize;
+    let mut duplicates = 0usize;
 
-    // Validate every launch before creating anything. Running sessions are only
-    // skipped: this path never focuses, modifies or cleans up existing windows.
-    // On Windows the per-key guards also serialize this check with single-open
-    // and overlapping batches, including aliases with different backing paths.
-    for (provider, session) in unique_sessions {
-        if running_session_token(
+    // Validate every selected launch before creating anything. An invalid file
+    // does not consume its UUID key: a later full-identity alias may be valid.
+    // Once one ready/running alias owns the key, later aliases are reported as
+    // duplicates instead of disappearing or opening a second copy.
+    for (provider, session, key) in parsed_sessions {
+        if seen.contains(&key) {
+            duplicates += 1;
+            items.push(terminal_batch_item(
+                provider,
+                &session,
+                "duplicate",
+                "同一会话 UUID 已保留另一文件；此文件未重复启动。可在预检中改选。".into(),
+            ));
+            continue;
+        }
+        match running_session_token(
             provider,
             &session.session_id,
             &session.file_path,
             &session.source,
-        )?
-        .is_some()
-        {
-            already_running += 1;
-            continue;
+        ) {
+            Ok(Some(_)) => {
+                seen.insert(key);
+                already_running += 1;
+                items.push(terminal_batch_item(
+                    provider,
+                    &session,
+                    "skipped",
+                    "会话已经在运行；保留原标签页并跳过。".into(),
+                ));
+            }
+            Ok(None) => match prepare_platform_launch(
+                provider,
+                &session.session_id,
+                &session.project_path,
+                &session.file_path,
+                &session.title,
+            ) {
+                Ok(launch) => {
+                    seen.insert(key);
+                    launches.push(launch);
+                    items.push(terminal_batch_item(
+                        provider,
+                        &session,
+                        "opened",
+                        String::new(),
+                    ));
+                }
+                Err(error) => {
+                    let item = terminal_batch_item(provider, &session, "invalid", error.clone());
+                    deferred_errors.push((key, error, item));
+                }
+            },
+            Err(error) => {
+                let reason = format!("无法检查会话运行状态: {error}");
+                let item = terminal_batch_item(provider, &session, "invalid", reason.clone());
+                deferred_errors.push((key, reason, item));
+            }
         }
-        launches.push(prepare_platform_launch(
-            provider,
-            &session.session_id,
-            &session.project_path,
-            &session.file_path,
-            &session.title,
-        )?);
     }
 
-    if launches.is_empty() {
-        return Ok(TerminalBatchResult {
-            opened: 0,
-            already_running,
-        });
+    // Preserve all-or-nothing validation for genuinely unusable sessions. If a
+    // different file with the same UUID was validated, retain the failed row as
+    // evidence while allowing that valid alias to proceed.
+    for (key, error, item) in deferred_errors {
+        if seen.contains(&key) {
+            items.push(item);
+        } else {
+            return Err(error);
+        }
     }
-    let opened = launches.len();
-    debug_log(&format!(
-        "open_sessions_terminal open={opened} already_running={already_running}"
-    ));
-    launch_terminal_batch(&launches)?;
-    Ok(TerminalBatchResult {
-        opened,
+
+    let result = TerminalBatchResult {
+        opened: launches.len(),
         already_running,
-    })
+        duplicates,
+        items,
+    };
+    if launches.is_empty() {
+        return Ok(result);
+    }
+    debug_log(&format!(
+        "open_sessions_terminal open={} already_running={already_running} duplicates={duplicates}",
+        result.opened
+    ));
+    launch(&launches)?;
+    Ok(result)
+}
+
+#[tauri::command]
+async fn preview_terminal_batch(
+    sessions: Vec<SessionInfo>,
+) -> Result<TerminalBatchPreview, String> {
+    tokio::task::spawn_blocking(move || preview_terminal_batch_blocking(sessions))
+        .await
+        .map_err(|error| format!("批量预检任务失败: {error}"))?
 }
 
 #[cfg(target_os = "macos")]
@@ -4131,6 +4615,11 @@ fn main() {
             get_messages,
             export_session_markdown,
             toggle_favorite,
+            get_session_batches,
+            record_session_batch,
+            save_named_session_batch,
+            delete_named_session_batch,
+            preview_terminal_batch,
             open_session,
             open_sessions_terminal,
             should_open_favorites,
@@ -4143,6 +4632,13 @@ fn main() {
             update_checker::check_for_updates,
             update_checker::dismiss_update,
             update_checker::open_update_release,
+            git::commands::get_git_summary,
+            git::commands::find_git_repositories,
+            git::commands::get_git_overview,
+            git::commands::get_git_commits,
+            git::commands::get_git_commit,
+            git::commands::get_git_refs,
+            git::commands::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -4216,6 +4712,31 @@ mod tests {
     impl Drop for TestSession {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn batch_test_session(
+        provider: &str,
+        session_id: &str,
+        file_path: &str,
+        title: &str,
+    ) -> SessionInfo {
+        SessionInfo {
+            session_id: session_id.into(),
+            provider: provider.into(),
+            session_kind: "main".into(),
+            source: "cli".into(),
+            project_slug: "test-project".into(),
+            project_path: "/tmp/test-project".into(),
+            title: title.into(),
+            message_count: 1,
+            message_count_loaded: true,
+            updated_at: "2026-11-29T00:00:00Z".into(),
+            updated_at_ts: 1,
+            created_at: "2026-11-29T00:00:00Z".into(),
+            created_at_ts: 1,
+            file_path: file_path.into(),
+            favorited: false,
         }
     }
 
@@ -5889,6 +6410,7 @@ end tell"##;
             provider: launch.provider,
             session_id: launch.session_id.clone(),
             command: launch.command.clone(),
+            cwd: launch.cwd.clone(),
         };
         let verification =
             wait_for_provider_launches(&[verification_launch], std::slice::from_ref(&metadata.tty));
@@ -6145,6 +6667,7 @@ end tell"##
                 provider,
                 session_id: session_id.into(),
                 command,
+                cwd: project.clone(),
             }
         };
 
@@ -6238,6 +6761,7 @@ end tell"##
                 provider: Provider::Claude,
                 session_id: claude_ids[2].into(),
                 command,
+                cwd: fixture.dir.clone(),
             };
             eprintln!("ISOLATED_TERMINAL_STAGE negative={name}");
             match run_single_provider_launch_for_test(&launch) {
@@ -6345,6 +6869,7 @@ end tell"##
             provider: Provider::Claude,
             session_id: session_id.into(),
             command,
+            cwd: project.clone(),
         };
         let mut objects = Vec::new();
         let mut providers = Vec::new();
@@ -8240,5 +8765,344 @@ end tell"##;
             Provider::Codex.favorite_key(SESSION_ID),
             format!("codex:{SESSION_ID}")
         );
+    }
+
+    #[test]
+    fn session_batch_store_round_trips_last_named_and_duplicate_sessions() {
+        let fixture = TestSession::new("session-batches-round-trip");
+        let path = fixture.dir.join("session-batches.json");
+        let second_id = "00000000-0000-4000-8000-000000000002";
+        let first = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &format!("/tmp/{SESSION_ID}.jsonl"),
+            "Alpha",
+        );
+        let second = batch_test_session(
+            "claude",
+            second_id,
+            &format!("/tmp/{second_id}.jsonl"),
+            "Beta",
+        );
+
+        let store = record_last_batch_in(&path, vec![first.clone(), first.clone()]).unwrap();
+        let last = store.last_batch.as_ref().expect("last batch");
+        assert_eq!(last.name, "上次批次");
+        assert_eq!(
+            last.sessions.len(),
+            1,
+            "duplicate provider/session is stored once"
+        );
+        assert!(!last.id.is_empty());
+        assert!(path.is_file());
+
+        let store = save_named_batch_in(&path, "  前端联调  ", vec![first.clone(), second.clone()])
+            .unwrap();
+        assert_eq!(store.named_batches.len(), 1);
+        assert_eq!(store.named_batches[0].name, "前端联调");
+        assert_eq!(store.named_batches[0].sessions.len(), 2);
+        let named_id = store.named_batches[0].id.clone();
+
+        let store = save_named_batch_in(&path, "前端联调", vec![second.clone()]).unwrap();
+        assert_eq!(
+            store.named_batches.len(),
+            1,
+            "same name updates instead of duplicating"
+        );
+        assert_eq!(store.named_batches[0].sessions.len(), 1);
+        assert_eq!(store.named_batches[0].id, named_id);
+
+        let reread = read_session_batches_from(&path).unwrap();
+        assert_eq!(
+            reread
+                .last_batch
+                .as_ref()
+                .map(|batch| batch.sessions[0].title.as_str()),
+            Some("Alpha")
+        );
+        assert_eq!(reread.named_batches[0].name, "前端联调");
+
+        let store = delete_named_batch_in(&path, &named_id).unwrap();
+        assert!(store.named_batches.is_empty());
+        assert!(
+            store.last_batch.is_some(),
+            "deleting a named batch keeps the last batch"
+        );
+    }
+
+    #[test]
+    fn batch_persistence_distinguishes_same_uuid_at_different_paths() {
+        let fixture = TestSession::new("session-batches-full-identity");
+        let path = fixture.dir.join("session-batches.json");
+        let first = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &format!("/tmp/a/{SESSION_ID}.jsonl"),
+            "Original",
+        );
+        let mirror = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &format!("/tmp/b/{SESSION_ID}.jsonl"),
+            "Mirror",
+        );
+
+        let store = record_last_batch_in(&path, vec![first.clone(), mirror, first]).unwrap();
+        let sessions = &store.last_batch.unwrap().sessions;
+        assert_eq!(sessions.len(), 2, "the exact duplicate alone is removed");
+        assert_eq!(sessions[0].file_path, format!("/tmp/a/{SESSION_ID}.jsonl"));
+        assert_eq!(sessions[1].file_path, format!("/tmp/b/{SESSION_ID}.jsonl"));
+    }
+
+    #[test]
+    fn session_batches_reject_mixed_providers_and_preserve_corrupt_files() {
+        let fixture = TestSession::new("session-batches-validation");
+        let path = fixture.dir.join("session-batches.json");
+        let claude = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &format!("/tmp/{SESSION_ID}.jsonl"),
+            "Claude",
+        );
+        let codex = batch_test_session(
+            "codex",
+            SESSION_ID,
+            &format!("/tmp/{SESSION_ID}.jsonl"),
+            "Codex",
+        );
+
+        let error = save_named_batch_in(&path, "mixed", vec![claude.clone(), codex]).unwrap_err();
+        assert!(error.contains("同一类型"), "unexpected error: {error}");
+        assert!(
+            !path.exists(),
+            "rejected batch must not create a metadata file"
+        );
+
+        let original = b"{ not valid batch JSON";
+        std::fs::write(&path, original).unwrap();
+        let error = record_last_batch_in(&path, vec![claude]).unwrap_err();
+        assert!(error.contains("解析批次文件"), "unexpected error: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn session_batch_names_are_bounded_and_require_content() {
+        assert!(normalize_batch_name("  ").is_err());
+        assert!(normalize_batch_name(&"x".repeat(81)).is_err());
+        assert!(normalize_batch_name("line\nbreak").is_err());
+        assert_eq!(normalize_batch_name("  前端联调  ").unwrap(), "前端联调");
+    }
+
+    #[test]
+    fn oversized_batch_metadata_is_rejected_before_writing() {
+        let fixture = TestSession::new("session-batches-oversized");
+        let path = fixture.dir.join("session-batches.json");
+        let huge_title = "x".repeat(MAX_BATCH_STORE_BYTES + 512);
+        let huge = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &format!("/tmp/{SESSION_ID}.jsonl"),
+            &huge_title,
+        );
+
+        let error = record_last_batch_in(&path, vec![huge]).unwrap_err();
+        assert!(error.contains("批次数据过大"), "unexpected error: {error}");
+        assert!(
+            !path.exists(),
+            "oversized batch metadata must not be written"
+        );
+
+        std::fs::write(&path, vec![b' '; MAX_BATCH_STORE_BYTES + 1]).unwrap();
+        let error = read_session_batches_from(&path).unwrap_err();
+        assert!(error.contains("批次文件"), "unexpected error: {error}");
+        assert!(error.contains("过大"), "unexpected error: {error}");
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().len(),
+            MAX_BATCH_STORE_BYTES as u64 + 1
+        );
+    }
+
+    #[test]
+    fn terminal_batch_preview_marks_unknown_providers_invalid_without_platform_work() {
+        let unknown = batch_test_session(
+            "unknown",
+            SESSION_ID,
+            &format!("/tmp/{SESSION_ID}.jsonl"),
+            "Unknown",
+        );
+        let preview = preview_terminal_batch_blocking(vec![unknown]).unwrap();
+        assert_eq!(preview.invalid, 1);
+        assert_eq!(preview.ready, 0);
+        assert_eq!(preview.already_running, 0);
+        assert_eq!(preview.items.len(), 1);
+        assert_eq!(preview.items[0].status, "invalid");
+        assert!(
+            preview.items[0].reason.contains("不支持的会话类型"),
+            "unexpected reason: {}",
+            preview.items[0].reason
+        );
+        assert!(preview.platform_warning.is_none());
+    }
+
+    #[test]
+    fn terminal_batch_preview_preserves_a_valid_file_after_an_invalid_same_uuid_entry() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fixture = TestSession::new("batch-preview-invalid-alias");
+        let claude_home = fixture.dir.join("claude-home");
+        let missing = claude_home
+            .join("projects")
+            .join("missing")
+            .join(format!("{SESSION_ID}.jsonl"));
+        let valid = claude_home
+            .join("projects")
+            .join("valid")
+            .join(format!("{SESSION_ID}.jsonl"));
+        std::fs::create_dir_all(valid.parent().unwrap()).unwrap();
+        std::fs::write(&valid, b"").unwrap();
+        let _config = EnvGuard::set_path("CLAUDE_CONFIG_DIR", &claude_home);
+        let cli = std::env::current_exe().unwrap();
+        let _cli = EnvGuard::set_path("CSM_CLAUDE_CLI", &cli);
+        let cwd = fixture.dir.to_string_lossy();
+        let mut first = batch_test_session(
+            "claude",
+            SESSION_ID,
+            &missing.to_string_lossy(),
+            "Missing file",
+        );
+        first.project_path = cwd.to_string();
+        let mut second =
+            batch_test_session("claude", SESSION_ID, &valid.to_string_lossy(), "Valid file");
+        second.project_path = cwd.to_string();
+
+        let preview = preview_terminal_batch_blocking(vec![first, second]).unwrap();
+        assert_eq!(preview.items.len(), 2, "both full identities must be shown");
+        assert_eq!(preview.invalid, 1);
+        assert_eq!(
+            preview.ready, 1,
+            "the valid second file must remain selectable"
+        );
+        assert_eq!(preview.items[0].status, "invalid");
+        assert_eq!(preview.items[1].status, "ready");
+        assert_eq!(preview.items[1].file_path, valid.to_string_lossy());
+    }
+
+    #[test]
+    fn terminal_batch_preview_preserves_two_valid_same_uuid_file_identities() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fixture = TestSession::new("batch-preview-valid-aliases");
+        let claude_home = fixture.dir.join("claude-home");
+        let mut sessions = Vec::new();
+        for (directory, title) in [("first", "First file"), ("second", "Second file")] {
+            let path = claude_home
+                .join("projects")
+                .join(directory)
+                .join(format!("{SESSION_ID}.jsonl"));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"").unwrap();
+            let mut session =
+                batch_test_session("claude", SESSION_ID, &path.to_string_lossy(), title);
+            session.project_path = fixture.dir.to_string_lossy().to_string();
+            sessions.push(session);
+        }
+        let _config = EnvGuard::set_path("CLAUDE_CONFIG_DIR", &claude_home);
+        let cli = std::env::current_exe().unwrap();
+        let _cli = EnvGuard::set_path("CSM_CLAUDE_CLI", &cli);
+
+        let preview = preview_terminal_batch_blocking(sessions).unwrap();
+        assert_eq!(
+            preview.items.len(),
+            2,
+            "validation must precede any launch dedup"
+        );
+        assert_eq!(preview.ready, 2);
+        assert_eq!(preview.invalid, 0);
+        assert!(preview.items.iter().all(|item| item.status == "ready"));
+        assert_ne!(preview.items[0].file_path, preview.items[1].file_path);
+    }
+
+    #[test]
+    fn terminal_batch_launch_validates_aliases_before_reporting_duplicates() {
+        let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let fixture = TestSession::new("batch-launch-validated-aliases");
+        let claude_home = fixture.dir.join("claude-home");
+        let missing = claude_home
+            .join("projects")
+            .join("missing")
+            .join(format!("{SESSION_ID}.jsonl"));
+        let first_path = claude_home
+            .join("projects")
+            .join("first")
+            .join(format!("{SESSION_ID}.jsonl"));
+        let second_path = claude_home
+            .join("projects")
+            .join("second")
+            .join(format!("{SESSION_ID}.jsonl"));
+        for path in [&first_path, &second_path] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"").unwrap();
+        }
+        let _config = EnvGuard::set_path("CLAUDE_CONFIG_DIR", &claude_home);
+        let cli = std::env::current_exe().unwrap();
+        let _cli = EnvGuard::set_path("CSM_CLAUDE_CLI", &cli);
+        let session_at = |path: &Path, title: &str| {
+            let mut session =
+                batch_test_session("claude", SESSION_ID, &path.to_string_lossy(), title);
+            session.project_path = fixture.dir.to_string_lossy().to_string();
+            session
+        };
+        let sessions = vec![
+            session_at(&missing, "Missing file"),
+            session_at(&first_path, "First valid file"),
+            session_at(&second_path, "Second valid file"),
+        ];
+
+        let result = open_sessions_terminal_blocking_with_launcher(sessions, |launches| {
+            assert_eq!(
+                launches.len(),
+                1,
+                "only one valid same-UUID file is planned"
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(result.opened, 1);
+        assert_eq!(result.duplicates, 1);
+        assert_eq!(
+            result.items.len(),
+            3,
+            "no input identity silently disappears"
+        );
+        let opened = result
+            .items
+            .iter()
+            .find(|item| item.status == "opened")
+            .unwrap();
+        assert_eq!(opened.file_path, first_path.to_string_lossy());
+        assert!(result.items.iter().any(|item| {
+            item.file_path == second_path.to_string_lossy() && item.status == "duplicate"
+        }));
+        assert!(result.items.iter().any(|item| {
+            item.file_path == missing.to_string_lossy() && item.status == "invalid"
+        }));
+    }
+
+    #[test]
+    fn paths_equivalent_resolves_relative_spelling_and_rejects_missing_paths() {
+        let dir = std::env::temp_dir();
+        assert!(paths_equivalent(&dir, &dir.join(".")));
+        assert!(!paths_equivalent(
+            &dir,
+            &dir.join("csm-cwd-check-missing-directory")
+        ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn process_cwd_matches_the_current_process_directory() {
+        let system = sysinfo::System::new_all();
+        let pid = sysinfo::Pid::from_u32(std::process::id());
+        let process = system.process(pid).expect("current process");
+        let cwd = std::env::current_dir().expect("current directory");
+        assert!(process_cwd_matches(process, &cwd));
     }
 }

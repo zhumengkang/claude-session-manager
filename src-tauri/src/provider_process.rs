@@ -6,6 +6,7 @@
 //! matching process start time when the session record provides one.
 
 use crate::Provider;
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 
 fn is_resume_flag(provider: Provider, argument: &str) -> bool {
     match provider {
@@ -71,6 +72,268 @@ fn is_script_launcher(command: &[String]) -> bool {
     })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum PowerShellToken {
+    Bare(String),
+    Quoted(String),
+    Semicolon,
+    Invoke,
+}
+
+/// Tokenize only the small PowerShell subset emitted by windows_platform.rs.
+/// This is deliberately not a general PowerShell parser: double-quoted strings,
+/// concatenation, comments, redirection and every other syntax are rejected.
+fn powershell_tokens(script: &str) -> Option<Vec<PowerShellToken>> {
+    let mut characters = script.char_indices().peekable();
+    let mut tokens = Vec::new();
+    while let Some((_, character)) = characters.next() {
+        if character.is_whitespace() {
+            continue;
+        }
+        match character {
+            ';' => tokens.push(PowerShellToken::Semicolon),
+            '&' => tokens.push(PowerShellToken::Invoke),
+            '\'' => {
+                let mut value = String::new();
+                let mut closed = false;
+                while let Some((_, next)) = characters.next() {
+                    if next != '\'' {
+                        value.push(next);
+                        continue;
+                    }
+                    if characters.peek().is_some_and(|(_, next)| *next == '\'') {
+                        characters.next();
+                        value.push('\'');
+                    } else {
+                        closed = true;
+                        break;
+                    }
+                }
+                if !closed
+                    || characters.peek().is_some_and(|(_, next)| {
+                        !next.is_whitespace() && *next != ';' && *next != '&'
+                    })
+                {
+                    return None;
+                }
+                tokens.push(PowerShellToken::Quoted(value));
+            }
+            _ => {
+                let mut value = String::from(character);
+                while let Some((_, next)) = characters.peek().copied() {
+                    if next == '\'' {
+                        return None;
+                    }
+                    if next.is_whitespace() || next == ';' || next == '&' {
+                        break;
+                    }
+                    value.push(next);
+                    characters.next();
+                }
+                tokens.push(PowerShellToken::Bare(value));
+            }
+        }
+    }
+    Some(tokens)
+}
+
+fn expect_bare(tokens: &[PowerShellToken], index: &mut usize, expected: &str) -> bool {
+    let matched = matches!(
+        tokens.get(*index),
+        Some(PowerShellToken::Bare(value)) if value == expected
+    );
+    if matched {
+        *index += 1;
+    }
+    matched
+}
+
+fn expect_token(tokens: &[PowerShellToken], index: &mut usize, expected: &PowerShellToken) -> bool {
+    if tokens.get(*index) != Some(expected) {
+        return false;
+    }
+    *index += 1;
+    true
+}
+
+fn take_quoted(tokens: &[PowerShellToken], index: &mut usize) -> Option<String> {
+    let Some(PowerShellToken::Quoted(value)) = tokens.get(*index) else {
+        return None;
+    };
+    *index += 1;
+    Some(value.clone())
+}
+
+fn take_environment_assignment(
+    tokens: &[PowerShellToken],
+    index: &mut usize,
+    variable: &str,
+) -> Option<String> {
+    if !expect_bare(tokens, index, variable) || !expect_bare(tokens, index, "=") {
+        return None;
+    }
+    let value = take_quoted(tokens, index)?;
+    if !expect_token(tokens, index, &PowerShellToken::Semicolon) {
+        return None;
+    }
+    Some(value)
+}
+
+struct OwnedPowerShellInvocation {
+    executable: String,
+    arguments: Vec<String>,
+    configuration: Option<Provider>,
+}
+
+fn is_windows_powershell(value: &str) -> bool {
+    path_components(value).last().is_some_and(|name| {
+        name.eq_ignore_ascii_case("powershell") || name.eq_ignore_ascii_case("powershell.exe")
+    })
+}
+
+fn has_ps1_extension(value: &str) -> bool {
+    value
+        .rsplit(['/', '\\'])
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("ps1"))
+}
+
+/// Recognize only the exact five-argument PowerShell launcher and the exact
+/// script shape generated for a CSM .ps1 provider. Decoding arbitrary commands
+/// and searching them for provider/session substrings would create false
+/// identities, so every token and every trailing argument must be accounted for.
+fn encoded_ps1_invocation(command: &[String]) -> Option<OwnedPowerShellInvocation> {
+    if command.len() != 5
+        || !command
+            .first()
+            .is_some_and(|value| is_windows_powershell(value))
+        || command[1] != "-NoLogo"
+        || command[2] != "-NoExit"
+        || command[3] != "-EncodedCommand"
+    {
+        return None;
+    }
+    let bytes = BASE64.decode(&command[4]).ok()?;
+    // CSM emits canonical padded Base64 without whitespace or ignored bits.
+    if BASE64.encode(&bytes) != command[4] || bytes.len() % 2 != 0 {
+        return None;
+    }
+    let script = std::char::decode_utf16(
+        bytes
+            // The even-length guard above makes every chunk exactly two bytes.
+            // `chunks` also works on toolchains before `as_chunks` stabilized.
+            .chunks(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]])),
+    )
+    .collect::<Result<String, _>>()
+    .ok()?;
+    let tokens = powershell_tokens(&script)?;
+    let mut index = 0;
+
+    for variable in ["$env:CLAUDE_CODE_CHILD_SESSION", "$env:CLAUDECODE"] {
+        if !expect_bare(&tokens, &mut index, variable)
+            || !expect_bare(&tokens, &mut index, "=")
+            || !expect_bare(&tokens, &mut index, "$null")
+            || !expect_token(&tokens, &mut index, &PowerShellToken::Semicolon)
+        {
+            return None;
+        }
+    }
+    if matches!(
+        tokens.get(index),
+        Some(PowerShellToken::Bare(value)) if value == "$env:PATH"
+    ) {
+        take_environment_assignment(&tokens, &mut index, "$env:PATH")?;
+    }
+    let configuration = if matches!(
+        tokens.get(index),
+        Some(PowerShellToken::Bare(value)) if value == "$env:CLAUDE_CONFIG_DIR"
+    ) {
+        take_environment_assignment(&tokens, &mut index, "$env:CLAUDE_CONFIG_DIR")?;
+        Some(Provider::Claude)
+    } else if matches!(
+        tokens.get(index),
+        Some(PowerShellToken::Bare(value)) if value == "$env:CODEX_HOME"
+    ) {
+        take_environment_assignment(&tokens, &mut index, "$env:CODEX_HOME")?;
+        Some(Provider::Codex)
+    } else {
+        None
+    };
+
+    for expected in [
+        "Set-ExecutionPolicy",
+        "-Scope",
+        "Process",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Force",
+        "-ErrorAction",
+        "Stop",
+    ] {
+        if !expect_bare(&tokens, &mut index, expected) {
+            return None;
+        }
+    }
+    if !expect_token(&tokens, &mut index, &PowerShellToken::Semicolon)
+        || !expect_bare(&tokens, &mut index, "Set-Location")
+        || !expect_bare(&tokens, &mut index, "-LiteralPath")
+    {
+        return None;
+    }
+    take_quoted(&tokens, &mut index)?;
+    if !expect_bare(&tokens, &mut index, "-ErrorAction")
+        || !expect_bare(&tokens, &mut index, "Stop")
+        || !expect_token(&tokens, &mut index, &PowerShellToken::Semicolon)
+        || !expect_token(&tokens, &mut index, &PowerShellToken::Invoke)
+    {
+        return None;
+    }
+    let executable = take_quoted(&tokens, &mut index)?;
+    if !has_ps1_extension(&executable) {
+        return None;
+    }
+    let mut arguments = Vec::new();
+    while index < tokens.len() {
+        arguments.push(take_quoted(&tokens, &mut index)?);
+    }
+    if arguments.len() != 3 {
+        return None;
+    }
+    Some(OwnedPowerShellInvocation {
+        executable,
+        arguments,
+        configuration,
+    })
+}
+
+fn encoded_invocation_matches_provider(
+    provider: Provider,
+    invocation: &OwnedPowerShellInvocation,
+) -> bool {
+    invocation
+        .configuration
+        .is_none_or(|configured| configured == provider)
+        && argument_identifies_provider(provider, &invocation.executable)
+}
+
+fn resume_arguments_match(provider: Provider, session_id: &str, command: &[String]) -> bool {
+    let required_flag = match provider {
+        Provider::Claude => "--dangerously-skip-permissions",
+        Provider::Codex => "--dangerously-bypass-approvals-and-sandbox",
+    };
+    // Node itself also supports `-r` for `--require`. Do not let an unrelated
+    // earlier option hide the actual provider resume flag and session argument.
+    command.iter().enumerate().any(|(position, argument)| {
+        is_resume_flag(provider, argument)
+            && command.get(position + 1).map(String::as_str) == Some(session_id)
+            && command[..position]
+                .iter()
+                .any(|argument| argument == required_flag)
+    })
+}
+
 pub(crate) fn provider_marker_matches(
     provider: Provider,
     process_name: &str,
@@ -85,6 +348,12 @@ pub(crate) fn provider_marker_matches(
     if command
         .first()
         .is_some_and(|argument| argument_identifies_provider(provider, argument))
+    {
+        return true;
+    }
+    if is_windows_powershell(process_name)
+        && encoded_ps1_invocation(command)
+            .is_some_and(|invocation| encoded_invocation_matches_provider(provider, &invocation))
     {
         return true;
     }
@@ -124,18 +393,12 @@ pub(crate) fn resumed_command_matches(
     session_id: &str,
     command: &[String],
 ) -> bool {
-    let required_flag = match provider {
-        Provider::Claude => "--dangerously-skip-permissions",
-        Provider::Codex => "--dangerously-bypass-approvals-and-sandbox",
-    };
-    // Node itself also supports `-r` for `--require`. Do not let an unrelated
-    // earlier option hide the actual provider resume flag and session argument.
-    command.iter().enumerate().any(|(position, argument)| {
-        is_resume_flag(provider, argument)
-            && command.get(position + 1).map(String::as_str) == Some(session_id)
-            && command[..position]
-                .iter()
-                .any(|argument| argument == required_flag)
+    if resume_arguments_match(provider, session_id, command) {
+        return true;
+    }
+    encoded_ps1_invocation(command).is_some_and(|invocation| {
+        encoded_invocation_matches_provider(provider, &invocation)
+            && resume_arguments_match(provider, session_id, &invocation.arguments)
     })
 }
 
@@ -204,6 +467,12 @@ fn recorded_claude_argv_matches(
     has_matching_start_time: bool,
     command: &[String],
 ) -> bool {
+    if let Some(invocation) = encoded_ps1_invocation(command) {
+        // The UUID is inside the encoded script, not in the outer argv. Never
+        // let the interactive no-UUID fallback accept a different PS1 session.
+        return encoded_invocation_matches_provider(Provider::Claude, &invocation)
+            && resume_arguments_match(Provider::Claude, session_id, &invocation.arguments);
+    }
     if command.iter().any(|argument| argument == session_id) {
         return resumed_command_matches(Provider::Claude, session_id, command);
     }
@@ -250,6 +519,46 @@ mod tests {
 
     const CLAUDE_ID: &str = "00000000-0000-4000-8000-0000000000c1";
     const CODEX_ID: &str = "00000000-0000-4000-8000-0000000000a1";
+
+    fn encoded_test_command(script: &str) -> Vec<String> {
+        let bytes = script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>();
+        vec![
+            "powershell.exe".into(),
+            "-NoLogo".into(),
+            "-NoExit".into(),
+            "-EncodedCommand".into(),
+            BASE64.encode(bytes),
+        ]
+    }
+
+    fn claude_ps1_script(executable: &str, session_id: &str) -> String {
+        format!(
+            "$env:CLAUDE_CODE_CHILD_SESSION = $null; $env:CLAUDECODE = $null; \
+             $env:PATH = 'C:\\Node Runtime\\O''Brien;C:\\Tools'; \
+             $env:CLAUDE_CONFIG_DIR = 'C:\\Config Root\\O''Brien'; \
+             Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop; \
+             Set-Location -LiteralPath 'D:\\Project Root\\O''Brien;&' -ErrorAction Stop; \
+             & '{}' '--dangerously-skip-permissions' '-r' '{}'",
+            executable.replace('\'', "''"),
+            session_id
+        )
+    }
+
+    fn assert_encoded_claude_rejected(command: &[String]) {
+        assert!(!provider_marker_matches(
+            Provider::Claude,
+            "powershell.exe",
+            command
+        ));
+        assert!(!resumed_command_matches(
+            Provider::Claude,
+            CLAUDE_ID,
+            command
+        ));
+    }
 
     #[test]
     fn provider_role_rejects_arbitrary_substrings_and_later_arguments() {
@@ -329,6 +638,91 @@ mod tests {
                 format!("prefix-{CODEX_ID}"),
             ]
         ));
+    }
+
+    #[test]
+    fn encoded_ps1_identity_requires_the_complete_owned_wrapper() {
+        let script = claude_ps1_script(r"C:\Tools\O'Brien Claude\claude.ps1", CLAUDE_ID);
+        let command = encoded_test_command(&script);
+        assert!(provider_marker_matches(
+            Provider::Claude,
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+            &command
+        ));
+        assert!(resumed_command_matches(
+            Provider::Claude,
+            CLAUDE_ID,
+            &command
+        ));
+        assert!(!provider_marker_matches(
+            Provider::Codex,
+            "powershell.exe",
+            &command
+        ));
+        assert!(!resumed_command_matches(
+            Provider::Claude,
+            CODEX_ID,
+            &command
+        ));
+        assert!(!provider_marker_matches(
+            Provider::Claude,
+            "pwsh.exe",
+            &command
+        ));
+    }
+
+    #[test]
+    fn encoded_recorded_pid_rejects_a_different_session_uuid() {
+        let command = encoded_test_command(&claude_ps1_script(r"C:\Tools\claude.ps1", CODEX_ID));
+        assert!(!recorded_claude_argv_matches(CLAUDE_ID, true, &command));
+    }
+
+    #[test]
+    fn encoded_ps1_identity_rejects_malformed_and_non_owned_commands() {
+        let script = claude_ps1_script(r"C:\Tools\claude.ps1", CLAUDE_ID);
+        let valid = encoded_test_command(&script);
+
+        let mut malformed = valid.clone();
+        malformed[4] = "not canonical base64!".into();
+        assert_encoded_claude_rejected(&malformed);
+
+        let mut invalid_utf16 = valid.clone();
+        invalid_utf16[4] = BASE64.encode([0x00, 0xd8]);
+        assert_encoded_claude_rejected(&invalid_utf16);
+
+        let mut additional_flag = valid.clone();
+        additional_flag.insert(1, "-NoProfile".into());
+        assert_encoded_claude_rejected(&additional_flag);
+
+        let mut wrong_switch = valid.clone();
+        wrong_switch[3] = "-Command".into();
+        assert_encoded_claude_rejected(&wrong_switch);
+
+        assert_encoded_claude_rejected(&encoded_test_command(
+            "& 'C:\\Tools\\claude.ps1' '--dangerously-skip-permissions' '-r' '00000000-0000-4000-8000-0000000000c1'",
+        ));
+        assert_encoded_claude_rejected(&encoded_test_command(&format!(
+            "{script}; Write-Output 'unexpected trailing command'"
+        )));
+    }
+
+    #[test]
+    fn encoded_ps1_identity_rejects_missing_policy_environment_and_wrong_file_type() {
+        let script = claude_ps1_script(r"C:\Tools\claude.ps1", CLAUDE_ID);
+        let missing_policy = script.replace(
+            "Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction Stop; ",
+            "",
+        );
+        assert_encoded_claude_rejected(&encoded_test_command(&missing_policy));
+
+        let missing_environment = script.replacen("$env:CLAUDECODE = $null; ", "", 1);
+        assert_encoded_claude_rejected(&encoded_test_command(&missing_environment));
+
+        let mismatched_configuration = script.replace("$env:CLAUDE_CONFIG_DIR", "$env:CODEX_HOME");
+        assert_encoded_claude_rejected(&encoded_test_command(&mismatched_configuration));
+
+        let non_ps1 = claude_ps1_script(r"C:\Tools\claude.cmd", CLAUDE_ID);
+        assert_encoded_claude_rejected(&encoded_test_command(&non_ps1));
     }
 
     #[test]

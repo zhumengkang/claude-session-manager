@@ -690,6 +690,37 @@ mod tests {
     }
 
     #[test]
+    fn ps1_encoded_terminal_process_is_verifiable_without_a_node_child() {
+        let spec = WindowsLaunchSpec::for_test(
+            Provider::Claude,
+            CLAUDE_ID,
+            r"D:\project",
+            "Claude",
+            r"C:\Tools\claude.ps1",
+        );
+        let arguments = terminal_arguments(&[spec]).unwrap();
+        let mut command = arguments[arguments.len() - 5..].to_vec();
+        command[0] = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".into();
+        let provider_visible = crate::provider_process::provider_marker_matches(
+            Provider::Claude,
+            &command[0],
+            &command,
+        );
+        let resume_visible =
+            crate::provider_process::resumed_command_matches(Provider::Claude, CLAUDE_ID, &command);
+        assert_eq!(
+            (provider_visible, resume_visible),
+            (true, true),
+            "a persistent .ps1 provider inside the owned encoded PowerShell must be visible without a Node child"
+        );
+        assert!(!crate::provider_process::resumed_command_matches(
+            Provider::Claude,
+            CODEX_ID,
+            &command,
+        ));
+    }
+
+    #[test]
     fn restart_manager_capacity_always_grows_for_more_data_retries() {
         assert_eq!(next_restart_manager_capacity(0, 4), Some(4));
         assert_eq!(next_restart_manager_capacity(4, 9), Some(9));

@@ -29,6 +29,7 @@ Claude `projects` 的直接子目录符号链接可作为显式项目入口；�
 | 内容 | macOS | Windows |
 | --- | --- | --- |
 | 收藏 | `<CLAUDE_CONFIG_DIR>/favorites.json`，默认 `~/.claude/favorites.json` | 同一规则，默认 `%USERPROFILE%\.claude\favorites.json` |
+| 批次记忆 | `<CLAUDE_CONFIG_DIR>/session-batches.json`，默认 `~/.claude/session-batches.json` | 同一规则，默认 `%USERPROFILE%\.claude\session-batches.json` |
 | 元数据缓存 | `~/Library/Caches/com.claude.sessionmanager/session-metadata-v1.json` | `%LOCALAPPDATA%\com.claude.sessionmanager\session-metadata-v1.json` |
 | 更新设置 | `~/Library/Application Support/com.claude.sessionmanager/update-settings.json` | `%APPDATA%\com.claude.sessionmanager\update-settings.json` |
 | 诊断日志 | `~/Library/Logs/Claude Session Manager/launch.log` | `%LOCALAPPDATA%\Claude Session Manager\Logs\launch.log` |
@@ -36,6 +37,8 @@ Claude `projects` 的直接子目录符号链接可作为显式项目入口；�
 | Markdown 导出 | 系统“文稿”下 `Claude Session Manager Exports` | 系统 Documents 下同名目录 |
 
 Claude 与 Codex 收藏保存在同一文件中；Codex 键带 `codex:` 前缀，避免跨 Provider 的 ID 冲突。更新设置只保存公开仓库名、自动检查开关和忽略版本，不保存 GitHub Token、Cookie 或会话正文。
+
+`session-batches.json` 只保存上次批次和命名批次的会话引用与保存时间，不复制消息正文。文件随 `CLAUDE_CONFIG_DIR` 隔离；删除这个文件只会清空管理器里的“上次批次 / 命名批次”，不会删除任何真实会话或收藏。批次名称、数量和文件大小有上限，损坏文件不会被静默覆盖。
 
 ## 3. 环境变量
 
@@ -48,6 +51,7 @@ Claude 与 Codex 收藏保存在同一文件中；Codex 键带 `codex:` 前缀�
 | `CSM_NODE_CLI` | 指定恢复子进程使用的 Node | 必须是绝对路径；自动发现时会保留原 PATH |
 | `CSM_CACHE_DIR` | 覆盖缓存**目录** | 应用在其中创建 `session-metadata-v1.json` |
 | `CSM_DEBUG_LOG` | 覆盖诊断日志的**完整文件路径** | 不是日志目录 |
+| `CSM_UPDATE_CONFIG_DIR` | 覆盖更新设置**目录** | 应用在其中读写 `update-settings.json`；Windows 隔离测试不能只改 `APPDATA`，因为 `dirs` 使用 Known Folder |
 | `CSM_CHROME_PATH` | 仅前端 mock 测试 | Chrome 可执行文件路径 |
 | `CSM_CDP_PORT` | 仅前端 mock 测试 | 未指定时自动选择空闲 CDP 端口 |
 
@@ -103,21 +107,37 @@ Windows 应在启动管理器的同一用户环境中设置变量，修改后重
 
 操作与故障排查见 [UPDATES.md](UPDATES.md)。
 
-## 7. 网络与隐私边界
+## 7. 只读 Git 数据与访问
+
+Git 面板没有专用配置项，也不新增环境变量或凭据文件。点击任一 Git 入口后，应用才从该项目路径读取本地仓库：
+
+- 需要读取仓库元数据、引用、HEAD、索引与工作区状态、stash，以及用于显示的远程 URL。
+- 不执行认证，不调用 credential helper，不读取或显示令牌；远程 URL 中的凭据片段在显示前被剥离。
+- 不写入仓库、不创建 Git 缓存文件；概览摘要只在当前进程内短期保留，退出应用即消失。
+- 不访问 GitHub API，不下载远程对象；GitHub 按钮只把校验过的仓库或提交页面交给系统浏览器。
+- 项目位于受保护目录时，macOS 可能要求文件夹访问授权；拒绝授权只会让 Git 面板读取失败，不影响会话库。
+- 非 Git 项目不会自动初始化；如果项目位于某个仓库的工作区内，面板展示包含它的仓库。项目本身不是仓库时，还会检查项目内最多向下 3 层的嵌套仓库（包括 worktree 的 `.git` gitfile）；只有一个时直接打开，多个时列出候选，若多个候选中只有一个已有提交则优先打开它。最多检查 2,000 个目录、列出 30 个候选，不跟随目录符号链接；达到扫描上限会明确提示结果可能不完整。候选可重新打开和切换，也可手动输入更深层或其他本地仓库路径。
+- 当前分支为 unborn HEAD、但其他本地分支已有提交时，面板自动读取“全部本地分支”，不会把当前分支无提交误报为整个仓库无提交。工作区状态读取失败会降级为局部提示；完整概览失败时会尝试轻量摘要，使仍可读取的提交历史不被一并隐藏。
+
+只读行为和界面说明见 [USAGE.md · 查看项目 Git 提交记录](USAGE.md#7-查看项目-git-提交记录)，模块边界见 [ARCHITECTURE.md](ARCHITECTURE.md#7-只读-git-架构)。
+
+## 8. 网络与隐私边界
 
 - 除用户配置的 GitHub 更新检查外，管理器没有远程服务后端；UI 不加载运行时 CDN。
+- Git 面板不为本地仓库读取新增网络请求；GitHub 按钮打开的是系统浏览器中的普通页面。
 - GitHub 更新只读取公开 Release 元数据，不上传会话、收藏、项目路径、Token 或本机身份信息；GitHub 仍可按其服务策略看到常规 HTTPS 请求与源 IP。
 - 恢复后的 Claude Code / Codex 按各自配置联网，管理器不改变它们的模型、认证或网络行为。
-- 收藏和缓存可能含 Session ID、标题、项目路径；日志还可能含错误文本、Terminal 对象 ID 或 TTY。分享前必须脱敏。
+- 收藏和缓存可能含 Session ID、标题、项目路径；Git 面板可能显示仓库路径、远程 URL、提交标题、作者和文件名。日志还可能含错误文本、Terminal 对象 ID 或 TTY。分享前必须脱敏。
 - macOS 单开会在本次新 Terminal 标签中识别固定 Trust 提示文本，因此不能描述为“从不读取 Terminal 内容”。这不等于读取所有既有终端内容。
 - 不要公开提交真实 JSONL、rollout、`state_5.sqlite`、认证文件、令牌、Cookie 或完整会话正文。
 - 当前 Tauri 配置为 `csp: null`，并启用 `dangerousDisableAssetCspModification`；开源发布前应收紧 CSP 并复测，不能宣称已有严格 CSP。
 
-## 8. 修改配置后的最小检查
+## 9. 修改配置后的最小检查
 
 1. 完全退出并重新打开管理器。
 2. 核对两个 Provider 的列表数量与项目路径。
 3. 打开一条详情，确认不是空数据被误当成功。
 4. 用专门准备的可信测试会话单开，再验证双标签批量。
 5. 如修改更新仓库，点击“保存并检查更新”，核对当前仓库与 Release 地址。
-6. 失败时只分享脱敏日志和复现步骤，不上传整个配置或会话目录。
+6. 如检查 Git 面板，先点开一个已知仓库，确认概览、提交列表和提交详情都能读取；再点开非仓库目录，确认只显示空状态且没有初始化仓库。
+7. 失败时只分享脱敏日志和复现步骤，不上传整个配置或会话目录。

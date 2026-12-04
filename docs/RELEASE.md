@@ -8,8 +8,8 @@
 
 1. 由项目所有者选择许可证并添加根目录 `LICENSE` 与必要版权信息。
 2. 保留 `src/vendor/tabler/LICENSE`。
-3. 审查 Tauri、Rust crates 及其他实际分发内容的许可证和 NOTICE 要求。
-4. 发布二进制时按许可证要求附带第三方声明。
+3. 审查 Tauri、Rust crates 及其他实际分发内容的许可证和 NOTICE 要求；只读 Git 新增组件见根目录 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
+4. 发布二进制时按许可证要求附带第三方声明，包括 libgit2 的 GPLv2 链接例外与完整许可证文本。
 5. 在根许可证补齐前，不在 README、Release 或软件元数据中直接声明“整个项目采用 MIT”。
 
 ## 2. 版本号与 GitHub Release
@@ -72,7 +72,7 @@ Rust 应用应提交 `Cargo.lock` 固定构建依赖，不要按库项目习惯�
 
 - [ ] `scripts/check-source-only.sh --staged` 通过，暂存树只有源码及必要源码资源。
 - [ ] `git diff --cached --name-only` 已人工复核，无 DMG/App/EXE/MSI、压缩包、构建产物、真实会话或个人路径。
-- [ ] 根 `LICENSE` 与第三方声明已补齐。
+- [ ] 根 `LICENSE` 与第三方声明已补齐；`THIRD_PARTY_NOTICES.md` 与实际依赖和许可证文本一致。
 - [ ] 文档链接、锚点和图片路径检查通过。
 - [ ] 首页优先展示二进制安装与使用，编译位于后面。
 - [ ] 安装包名、版本、架构与真实产物一致。
@@ -134,6 +134,9 @@ Rust 应用应提交 `Cargo.lock` 固定构建依赖，不要按库项目习惯�
 ## 参考资料
 
 - Tauri 2：<https://tauri.app/>
+- git2 / libgit2-sys：<https://github.com/rust-lang/git2-rs>
+- libgit2：<https://github.com/libgit2/libgit2>
+- 第三方声明：[../THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 - Rust / rustup：<https://www.rust-lang.org/tools/install>
 - GitHub Releases：<https://docs.github.com/repositories/releasing-projects-on-github>
 - Windows Terminal 命令行：<https://learn.microsoft.com/windows/terminal/command-line-arguments>

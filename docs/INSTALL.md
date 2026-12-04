@@ -364,7 +364,7 @@ Windows 没有 macOS 的“自动化 / 辅助功能”授权步骤。正常运�
 - `wt.exe`、WebView2 和 `powershell.exe` 可用。
 - Claude / Codex 能在同一用户环境中独立运行。
 
-`.ps1` Provider 只在本次恢复的 PowerShell 进程内使用 `Process` 作用域执行策略，不需要执行全局 `Set-ExecutionPolicy Unrestricted`。真实 `.ps1` Provider 的完整恢复仍未验收。
+`.ps1` Provider 只在本次恢复的 PowerShell 进程内使用 `Process` 作用域执行策略，不需要执行全局 `Set-ExecutionPolicy Unrestricted`。Windows 11 ARM64 独立 Release 已用真实 PowerShell 和 Terminal 验证合成 `.ps1` Provider 的精确参数、无 Node 子进程识别与 1000 ms 稳定恢复；官方账号 CLI 的完整 TUI 恢复仍未覆盖。
 
 ### 3.5 独立可执行文件
 

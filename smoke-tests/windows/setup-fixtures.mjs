@@ -11,10 +11,11 @@ const claudeDir = path.join(root, 'claude-config');
 const codexDir = path.join(root, 'codex-home');
 const cacheDir = path.join(root, 'cache');
 const webviewDir = path.join(root, 'webview2');
+const updateConfigDir = path.join(root, 'update-config');
 const projectsDir = path.join(claudeDir, 'projects');
 const projectA = path.join(root, "项目 space;&'A");
 const projectB = path.join(root, '项目 B');
-for (const dir of [projectsDir, codexDir, cacheDir, projectA, projectB]) fs.mkdirSync(dir, { recursive: true });
+for (const dir of [projectsDir, codexDir, cacheDir, updateConfigDir, projectA, projectB]) fs.mkdirSync(dir, { recursive: true });
 const token = randomBytes(24).toString('hex');
 const sessions = [];
 const timestamp = index => new Date(Date.UTC(2026, 10, 24, 1, index)).toISOString();
@@ -89,8 +90,17 @@ for (const provider of ['claude', 'codex']) {
     : '';
   fs.writeFileSync(path.join(cliDir, `${provider}.cmd`), `@echo off\r\n${trustGuard}"${process.execPath}" "${providerScript}" ${provider} %*\r\n`);
 }
+const updateSettingsPath = path.join(updateConfigDir, 'update-settings.json');
+const updateSentinelRepository = 'example-owner/terminal-isolation-sentinel';
+fs.writeFileSync(updateSettingsPath, JSON.stringify({
+  schema: 1,
+  github_repository: updateSentinelRepository,
+  auto_check: false,
+  dismissed_version: null,
+}, null, 2));
 const config = {
   root, runId, token, claudeDir, codexDir, cacheDir, webviewDir, cliDir,
+  updateConfigDir, updateSettingsPath, updateSentinelRepository,
   nodeHome: path.dirname(process.execPath), nodeExe: process.execPath, providerScript,
   daemonExe: path.join(codexDir, 'packages', 'app-server-daemon', 'releases', '0.0.0-smoke-aarch64-pc-windows-msvc', 'bin', 'codex.exe'),
   logPath: path.join(root, 'providers.jsonl'),
